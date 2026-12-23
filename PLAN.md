@@ -1,0 +1,23 @@
+# Herd Instinct plan
+
+Step 1 (built): join a herd by code; phone advertises + scans a code-derived BLE service UUID;
+if the herd was heard and then nothing for 25 s, the phone buzzes (repeat every 10 s) and shows
+an arrow to where the herd was last heard (GPS + compass).
+
+Known limits of step 1
+- The arrow points at the spot where you last heard the herd, not where they are now (BLE cannot
+  share positions once out of range). Real-time herd location needs a small relay server (step 3).
+- Phones must keep the app running. Android needs a foreground service and iOS background BLE
+  needs testing for reliable buzzing with the screen off (step 2).
+- Members are counted by BLE address; iOS rotates these, so counts can be off by a little.
+
+Step 2 (built, untested on devices): Android runs a location foreground service (notification
+"Keeping an eye on your herd", wake lock) so Bluetooth and buzzing continue with the screen off;
+iOS uses background location + bluetooth-central/peripheral modes; the last herd is rejoined on
+launch; scan restarts every 5 min and when Bluetooth comes back on. Icon: three sheep (tool_icon.py).
+Known: iPhones advertising in the background use Apple's overflow area, which only other iPhones can
+see, so Android may miss a backgrounded iPhone. If testing shows this, add a tiny relay server.
+
+Next
+3. Bellwether role, member list, straying member alert, optional position relay.
+4. Bellwether map navigation (open Apple/Google Maps to the strayed member).

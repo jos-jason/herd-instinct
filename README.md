@@ -1,0 +1,70 @@
+<p align="center"><img src="docs/icon.png" width="140" alt="Herd Instinct icon: three sheep"></p>
+
+<h1 align="center">Herd Instinct</h1>
+
+<p align="center"><b>Stay together. If you wander off, your phone buzzes and points you back.</b></p>
+
+<p align="center">
+  <img alt="status: alpha" src="https://img.shields.io/badge/status-alpha-B79BD0">
+  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-iOS%20%2B%20Android-8EC5EA">
+</p>
+
+> **⚠️ Alpha software.** Step one of a bigger idea. It has been analysed and built for Android,
+> but it has **not yet been tested on real phones**, and the iOS build hasn't been compiled.
+> Expect rough edges, and don't rely on it for anyone's safety, especially children or anyone vulnerable.
+
+## How it works
+
+Herd Instinct is a small cross-platform app that lets people who have it voluntarily **join a herd**.
+It leans on Bluetooth Low Energy, with only a little GPS, so it works without internet or accounts.
+
+![How Herd Instinct works: join with a code, stay together, stray and get buzzed](docs/how-it-works.svg)
+
+1. **Join.** Everyone types the same herd code. The code is hashed into a Bluetooth service ID, so only
+   phones using the same code notice each other.
+2. **Stay together.** Every phone quietly broadcasts that ID and scans for it. Hearing anyone means you're with the herd.
+3. **Stray.** Once you've heard the herd and then hear nobody for 25 seconds, your phone buzzes
+   (repeating every 10 s) and the screen turns black with an arrow pointing back toward where you last had them.
+
+![The two main screens](docs/screens.svg)
+
+## What works in the alpha
+
+- Join and leave a herd by code, with the last herd remembered on relaunch
+- Bluetooth presence detection (broadcast and scan together)
+- Straying detection, vibration pattern, and a compass arrow back to the spot where the herd was last heard
+- Keeps running with the screen off: an Android foreground service, and iOS background location and Bluetooth modes
+- A "pretend I wandered off" test button, so you can see the buzz and arrow with one phone
+
+## Known limits
+
+- **The arrow points to where you last heard the herd, not where they are now.** Bluetooth can't share
+  positions once you're out of range. Live positions need a small relay server (planned).
+- An iPhone in the background advertises in a way only other iPhones can see, so Android may miss a backgrounded iPhone.
+- Herd members are counted by Bluetooth address, which iOS rotates, so counts can be off by a little.
+- Not yet tested with real people walking apart.
+
+## Roadmap
+
+| Phase | What | Status |
+|---|---|---|
+| 1 | Join a herd, buzz the strayer, arrow toward the herd | built (alpha) |
+| 2 | Background reliability, sheep icon | built (alpha, untested on devices) |
+| 3 | A "Bellwether" who leads the herd, a member list, a straying alert for the Bellwether | planned |
+| 4 | Map navigation from the Bellwether to a strayed member, optional live-position relay | planned |
+
+## Run it
+
+You need [Flutter](https://docs.flutter.dev/get-started/install) and two physical phones (Bluetooth doesn't work in simulators).
+
+```bash
+flutter pub get
+flutter run
+```
+
+Join the same herd code on both phones, then walk apart. See [`PLAN.md`](PLAN.md) for the notes behind the design.
+
+## Look
+
+Mostly black on white, with light grass green, sky blue and thistle purple as accents.
+The icon is three sheep, drawn by [`tool_icon.py`](tool_icon.py).

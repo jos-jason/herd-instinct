@@ -1,0 +1,70 @@
+import 'package:flutter/material.dart';
+
+import '../herd_service.dart';
+import '../theme.dart';
+
+class JoinScreen extends StatefulWidget {
+  const JoinScreen({super.key, required this.service});
+  final HerdService service;
+  @override
+  State<JoinScreen> createState() => _JoinScreenState();
+}
+
+class _JoinScreenState extends State<JoinScreen> {
+  final code = TextEditingController();
+  final name = TextEditingController();
+
+  @override
+  Widget build(BuildContext context) {
+    final err = widget.service.error;
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Spacer(),
+              Container(
+                width: 64, height: 10,
+                decoration: BoxDecoration(
+                  color: HerdColors.grass,
+                  borderRadius: BorderRadius.circular(5),
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text('Herd\nInstinct',
+                  style: TextStyle(fontSize: 52, height: 1.0, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
+              const Text(
+                'Stay together. If you wander too far, your phone buzzes and points you back.',
+                style: TextStyle(fontSize: 17, color: Colors.black54),
+              ),
+              const SizedBox(height: 32),
+              TextField(controller: name, decoration: const InputDecoration(hintText: 'Your name')),
+              const SizedBox(height: 12),
+              TextField(
+                controller: code,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(hintText: 'Herd code (everyone types the same one)'),
+              ),
+              if (err != null) ...[
+                const SizedBox(height: 12),
+                Text(err, style: const TextStyle(color: Color(0xFFB3261E))),
+              ],
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: () {
+                  if (code.text.trim().isEmpty) return;
+                  widget.service.join(code.text, name.text);
+                },
+                child: const Text('Join the herd'),
+              ),
+              const Spacer(flex: 2),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

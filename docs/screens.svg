@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 560" font-family="-apple-system,Helvetica,Arial,sans-serif">
+<rect width="640" height="560" fill="#fff"/><g transform="translate(40,20)"><g transform="translate(0,0)"><rect width="260" height="520" rx="38" fill="#111"/><rect x="8" y="8" width="244" height="504" rx="31" fill="#fff"/>
+<rect x="24" y="36" width="120" height="30" rx="15" fill="#B79BD0" opacity="0.35"/><text x="84" y="57" text-anchor="middle" font-size="13" font-weight="700" fill="#111">Herd MEADOW</text><text x="24" y="120" font-size="21" font-weight="800">You're with the herd</text>
+<text x="24" y="146" font-size="13" fill="#777">3 members in range</text>
+<circle cx="130" cy="290" r="90" fill="#9FD18B" opacity=".55"/><text x="130" y="318" text-anchor="middle" font-size="84" font-weight="800">3</text></g><g transform="translate(300,0)"><rect width="260" height="520" rx="38" fill="#111"/><rect x="8" y="8" width="244" height="504" rx="31" fill="#111"/>
+<rect x="24" y="36" width="120" height="30" rx="15" fill="#B79BD0" opacity="0.9"/><text x="84" y="57" text-anchor="middle" font-size="13" font-weight="700" fill="#111">Herd MEADOW</text><text x="24" y="120" font-size="26" font-weight="800" fill="#fff">You're straying</text>
+<text x="24" y="146" font-size="13" fill="#aaa">No herd for 41s · about 60 m away</text>
+<circle cx="130" cy="290" r="90" fill="none" stroke="#9FD18B" stroke-width="4"/>
+<g transform="translate(130,290) rotate(35)"><path d="M0 -56 L40 12 L12 12 L12 56 L-12 56 L-12 12 L-40 12 Z" fill="#9FD18B"/></g>
+<text x="130" y="430" text-anchor="middle" font-size="14" fill="#bbb">Walk this way to rejoin</text></g></g></svg>
