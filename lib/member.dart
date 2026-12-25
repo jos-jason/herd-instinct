@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:geolocator/geolocator.dart';
 
+import 'gossip.dart';
+
 /// One other person in the herd, as heard over Bluetooth.
 class Member {
   Member({required this.id, required this.name, required this.isBellwether});
@@ -25,6 +27,38 @@ class Member {
   DateTime? liveTime;
   bool hasLive([int maxAgeSeconds = 90]) =>
       liveLat != null && liveTime != null && DateTime.now().difference(liveTime!).inSeconds <= maxAgeSeconds;
+
+  /// Second-hand news: another phone saw them (maybe via a third) at this time and place.
+  DateTime? gossipTime;
+  double? gossipLat, gossipLon;
+  String? gossipVia;
+  int gossipHops = 0;
+
+  /// Take a sighting from a neighbour if it is newer than what I already know.
+  bool absorb(Sighting s, {required String via, DateTime? now}) {
+    if (s.hops + 1 > Gossip.maxHops) return false;
+    final seen = (now ?? DateTime.now()).subtract(Duration(seconds: s.ageSeconds));
+    if (gossipTime != null && !seen.isAfter(gossipTime!)) return false;
+    gossipTime = seen;
+    gossipLat = s.lat;
+    gossipLon = s.lon;
+    gossipVia = via;
+    gossipHops = s.hops + 1;
+    return true;
+  }
+
+  bool hasGossip([int maxAgeSeconds = 120]) =>
+      gossipTime != null && DateTime.now().difference(gossipTime!).inSeconds <= maxAgeSeconds;
+
+  bool get everSeen => bleSeen || gossipTime != null;
+
+  /// Freshest of: heard directly, or reported by someone else.
+  int get secondsSinceSeen {
+    final direct = bleSeen ? lastHeard : DateTime.fromMillisecondsSinceEpoch(0);
+    final g = gossipTime ?? DateTime.fromMillisecondsSinceEpoch(0);
+    final best = direct.isAfter(g) ? direct : g;
+    return DateTime.now().difference(best).inSeconds;
+  }
 
   bool silenced = false;
   bool wasMissing = false;

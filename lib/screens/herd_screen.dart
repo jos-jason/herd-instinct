@@ -239,7 +239,7 @@ class _MemberList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final list = service.members.values.toList()
-      ..sort((a, b) => a.secondsSinceHeard.compareTo(b.secondsSinceHeard));
+      ..sort((a, b) => a.secondsSinceSeen.compareTo(b.secondsSinceSeen));
     if (list.isEmpty) {
       return const Align(
         alignment: Alignment.topCenter,
@@ -261,9 +261,11 @@ class _MemberTile extends StatelessWidget {
   final Member m;
   @override
   Widget build(BuildContext context) {
-    final here = m.secondsSinceHeard <= HerdService.memberFreshSeconds;
-    final gone = m.secondsSinceHeard >= HerdService.strayAfterSeconds;
-    final angle = (gone || (!here && m.hasLive())) ? service.arrowAngleFor(m) : null;
+    final here = m.bleSeen && m.secondsSinceHeard <= HerdService.memberFreshSeconds;
+    final seenByOthers = !here && m.hasGossip(60);
+    final gone = m.everSeen && m.secondsSinceSeen >= HerdService.strayAfterSeconds;
+    final known = !here && (gone || m.hasLive() || seenByOthers);
+    final angle = known ? service.arrowAngleFor(m) : null;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
@@ -296,11 +298,13 @@ class _MemberTile extends StatelessWidget {
               [
                 here
                     ? 'In range'
-                    : gone && m.bleSeen
-                        ? 'Out of range for ${m.secondsSinceHeard}s'
-                        : m.bleSeen
-                            ? 'Fading…'
-                            : 'Not in Bluetooth range',
+                    : seenByOthers
+                        ? 'Seen by ${m.gossipVia ?? 'a herd mate'} ${m.secondsSinceSeen}s ago'
+                        : gone
+                            ? 'Out of range for ${m.secondsSinceSeen}s'
+                            : m.bleSeen
+                                ? 'Fading…'
+                                : 'Not in Bluetooth range',
                 if (m.hasLive() && !here && service.metresToMember(m) != null)
                   'live, ${service.metresToMember(m)!.round()} m away',
               ].join(' · '),
@@ -313,13 +317,13 @@ class _MemberTile extends StatelessWidget {
             angle: angle,
             child: const Icon(Icons.navigation, size: 30, color: HerdColors.ink),
           ),
-        if (service.isBellwether && (gone || m.hasLive()) && !here)
+        if (service.isBellwether && known)
           IconButton(
             tooltip: 'Navigate to ${m.name}',
             onPressed: () => navigateTo(context,
                 label: m.name,
                 target: service.navTargetFor(m),
-                secondsSinceHeard: m.bleSeen ? m.secondsSinceHeard : null),
+                secondsSinceHeard: m.everSeen ? m.secondsSinceSeen : null),
             icon: const Icon(Icons.directions_walk),
           ),
       ]),
@@ -354,7 +358,7 @@ class _MissingBanner extends StatelessWidget {
             Text('${m.name} wandered off${more > 0 ? ' (+$more more)' : ''}',
                 style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: HerdColors.ink)),
             Text(
-              '${m.secondsSinceHeard}s out of range'
+              'not seen for ${m.secondsSinceSeen}s'
               '${metres == null ? '' : ' · last near ${metres.round()} m away'}',
               style: const TextStyle(color: HerdColors.ink),
             ),
@@ -365,7 +369,7 @@ class _MissingBanner extends StatelessWidget {
             onPressed: () => navigateTo(context,
                 label: m.name,
                 target: service.navTargetFor(m),
-                secondsSinceHeard: m.secondsSinceHeard),
+                secondsSinceHeard: m.secondsSinceSeen),
             icon: const Icon(Icons.directions_walk, size: 18),
             label: const Text('Navigate'),
             style: FilledButton.styleFrom(

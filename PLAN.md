@@ -30,3 +30,13 @@ still "last heard" not live.
 Next
 3. Bellwether role, member list, straying member alert, optional position relay.
 4. Bellwether map navigation (open Apple/Google Maps to the strayed member).
+
+Step 5 (built, untested on devices): gossip. Each phone serves a second readable Bluetooth value
+listing up to ~8 sightings (id, short name, age in seconds, rounded position, hops). Every 45 s
+(15 s in alert) a phone connects briefly to the neighbour it has asked least recently, reads that
+list, and keeps anything newer than what it knows. News is passed on up to 3 hops and dropped after
+5 minutes. Effect: "missing" is judged on the freshest of direct hearing or gossip; arrows use the
+freshest of live relay position, gossip, or my own last-heard spot.
+Limits: a phone that hears nobody cannot receive gossip (nothing to connect to), so the person who
+strayed still relies on the arrow to the last-heard spot; positions are rounded to ~1 m and the
+reporter's position stands in for the sighted person's.

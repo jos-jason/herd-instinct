@@ -20,6 +20,7 @@ Precision wakes up only when it is needed, and goes back to sleep afterwards.
 | **BLE scan duty** | plugin scans at its default mode | | next: native low-power scan filters |
 | **BLE advertise interval** | default | | next: low-power advertising on Android |
 | **Android wake lock** | currently held by the location service | | next: measure with and without |
+| **Gossip reads** | one short connection to one neighbour every 45 s | every 15 s | built (cost unmeasured) |
 | **Network** | relay is off by default; one socket when on | | built |
 
 ## Next battery work (in order)
@@ -35,7 +36,7 @@ Precision wakes up only when it is needed, and goes back to sleep afterwards.
 
 **Make the arrow real**
 - **Precise direction when close:** iPhones (U1/U2 chips, Nearby Interaction) and newer Androids (UWB, Bluetooth 6 Channel Sounding) can measure real distance and direction to another phone within ~10-30 m, with no GPS at all. Perfect for the last stretch of finding a lost member.
-- **Mesh gossip:** phones pass along "I last saw Sam 40 s ago near here". The Bellwether learns about Sam from people near him, even when it can't hear Sam directly, and the herd works without internet over longer distances.
+- **Mesh gossip (built, phase 5):** phones pass along "I last saw Sam 40 s ago near here". Next: measure its battery cost, and let a phone that hears nobody still be found by gossip pulled from phones that hear it.
 
 **Safety and trust**
 - **End-to-end encryption:** encrypt relay positions with a key derived from the herd code, so even the relay operator sees nothing.

@@ -11,6 +11,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
 
+import 'gossip.dart';
 import 'member.dart';
 import 'power.dart';
 import 'relay.dart';
@@ -35,6 +36,7 @@ UUID herdUuid(String code) {
 enum HerdStatus { idle, starting, together, straying, alone, error }
 
 final UUID _infoUuid = UUID.fromString('6f1d4e01-5a1c-4b7e-9d33-3a8c2f0e7b10');
+final UUID _gossipUuid = UUID.fromString('6f1d4e02-5a1c-4b7e-9d33-3a8c2f0e7b10');
 
 class HerdService extends ChangeNotifier {
   /// Seconds with no herd member heard before a member counts as straying.
@@ -57,7 +59,16 @@ class HerdService extends ChangeNotifier {
   final Map<String, Member> members = {};
   final Map<String, String> _addrToId = {};
   final Map<String, DateTime> _identifyFailedAt = {};
-  bool _identifying = false;
+  bool _identifying = false; // true while any Bluetooth connection of mine is open
+
+  // Gossip: who saw whom, passed phone to phone
+  final Map<String, Peripheral> _peripherals = {};
+  final Map<String, DateTime> _lastGossipAt = {};
+  Timer? _gossipTimer;
+  StreamSubscription? _readReqSub;
+  DateTime? _lastGossipRead;
+  static const int gossipSleepySeconds = 45;
+  static const int gossipAlertSeconds = 15;
   DateTime? _lastBellwetherBuzz;
 
   // Power management
@@ -188,8 +199,15 @@ class HerdService extends ChangeNotifier {
             value: encodeMemberInfo(id: myId, name: myName, bellwether: isBellwether),
             descriptors: [],
           ),
+          GATTCharacteristic.mutable(
+            uuid: _gossipUuid,
+            properties: [GATTCharacteristicProperty.read],
+            permissions: [GATTCharacteristicPermission.read],
+            descriptors: [],
+          ),
         ],
       ));
+      _readReqSub = _peripheral.characteristicReadRequested.listen(_onReadRequested);
       await _peripheral.startAdvertising(
         Advertisement(name: myName.isEmpty ? null : myName, serviceUUIDs: [uuid]),
       );
@@ -198,6 +216,7 @@ class HerdService extends ChangeNotifier {
 
       _startPosition();
       _restartTick();
+      _gossipTimer = Timer.periodic(const Duration(seconds: 5), (_) => _gossipRound());
       _scanRestart = Timer.periodic(const Duration(minutes: 5), (_) => _restartScan());
       _stateSub = _central.stateChanged.listen((e) {
         if (e.state == BluetoothLowEnergyState.poweredOn) {
@@ -426,6 +445,7 @@ class HerdService extends ChangeNotifier {
     final now = DateTime.now();
     _lastHeard[addr] = now;
     _rssi[addr] = e.rssi;
+    _peripherals[addr] = e.peripheral;
     lastHerdTime = now;
     if (me != null) lastHerdSpot = me;
 
@@ -445,38 +465,19 @@ class HerdService extends ChangeNotifier {
     }
   }
 
-  /// Connects briefly to a herd mate and reads their name, id and role.
-  Future<void> _identify(Peripheral p, String addr) async {
+  /// Connects briefly to a herd mate, reads one characteristic, and disconnects.
+  /// Only one connection at a time; returns null on any failure.
+  Future<Uint8List?> _readChar(Peripheral p, UUID charUuid) async {
+    if (_identifying) return null;
     _identifying = true;
     try {
       await _central.connect(p).timeout(const Duration(seconds: 10));
       final services = await _central.discoverGATT(p).timeout(const Duration(seconds: 10));
       final svc = services.firstWhere((x) => x.uuid.toString() == _uuid.toString());
-      final ch = svc.characteristics.firstWhere((c) => c.uuid.toString() == _infoUuid.toString());
-      final bytes = await _central.readCharacteristic(p, ch).timeout(const Duration(seconds: 10));
-      final info = decodeMemberInfo(bytes);
-      if (info == null || info.id == myId) {
-        _identifyFailedAt[addr] = DateTime.now();
-      } else {
-        _addrToId[addr] = info.id;
-        final known = members[info.id];
-        if (known == null) {
-          members[info.id] = info
-            ..bleSeen = true
-            ..lastHeard = DateTime.now()
-            ..rssi = _rssi[addr] ?? 0
-            ..lastSpot = me;
-        } else {
-          known
-            ..bleSeen = true
-            ..lastHeard = DateTime.now()
-            ..silenced = false
-            ..lastSpot = me ?? known.lastSpot;
-        }
-        notifyListeners();
-      }
+      final ch = svc.characteristics.firstWhere((c) => c.uuid.toString() == charUuid.toString());
+      return await _central.readCharacteristic(p, ch).timeout(const Duration(seconds: 10));
     } catch (_) {
-      _identifyFailedAt[addr] = DateTime.now();
+      return null;
     } finally {
       try {
         await _central.disconnect(p);
@@ -485,15 +486,121 @@ class HerdService extends ChangeNotifier {
     }
   }
 
+  /// Reads a new herd mate's name, id and role.
+  Future<void> _identify(Peripheral p, String addr) async {
+    final bytes = await _readChar(p, _infoUuid);
+    final info = bytes == null ? null : decodeMemberInfo(bytes);
+    if (info == null || info.id == myId) {
+      _identifyFailedAt[addr] = DateTime.now();
+      return;
+    }
+    _addrToId[addr] = info.id;
+    final known = members[info.id];
+    if (known == null) {
+      members[info.id] = info
+        ..bleSeen = true
+        ..lastHeard = DateTime.now()
+        ..rssi = _rssi[addr] ?? 0
+        ..lastSpot = me;
+    } else {
+      known
+        ..bleSeen = true
+        ..lastHeard = DateTime.now()
+        ..silenced = false
+        ..lastSpot = me ?? known.lastSpot;
+    }
+    notifyListeners();
+  }
+
+  // ---- Gossip ----------------------------------------------------------------
+
+  /// What I know about everyone else, as "saw them N seconds ago, about here".
+  List<Sighting> _mySightings() {
+    final out = <Sighting>[];
+    for (final m in members.values) {
+      if (!m.everSeen) continue;
+      final directFresher = m.bleSeen &&
+          (m.gossipTime == null || m.lastHeard.isAfter(m.gossipTime!));
+      final double? lat, lon;
+      final int hops;
+      if (directFresher) {
+        lat = m.lastSpot?.latitude;
+        lon = m.lastSpot?.longitude;
+        hops = 0;
+      } else {
+        lat = m.gossipLat;
+        lon = m.gossipLon;
+        hops = m.gossipHops;
+      }
+      if (lat == null || lon == null) continue;
+      out.add(Sighting(
+        id: m.id,
+        name: m.name,
+        ageSeconds: m.secondsSinceSeen,
+        lat: lat,
+        lon: lon,
+        hops: hops,
+      ));
+    }
+    return out;
+  }
+
+  void _onReadRequested(GATTCharacteristicReadRequestedEventArgs e) {
+    if (e.characteristic.uuid.toString() != _gossipUuid.toString()) return;
+    final all = Gossip.encode(_mySightings());
+    final off = e.request.offset;
+    final value = off >= all.length ? Uint8List(0) : all.sublist(off);
+    _peripheral.respondReadRequestWithValue(e.request, value: value);
+  }
+
+  /// Every so often, ask one nearby phone what it has seen.
+  Future<void> _gossipRound() async {
+    if (_identifying || _uuid == null) return;
+    final now = DateTime.now();
+    final every = gpsMode == GpsMode.alert ? gossipAlertSeconds : gossipSleepySeconds;
+    if (_lastGossipRead != null && now.difference(_lastGossipRead!).inSeconds < every) return;
+
+    // Pick the nearby phone I've asked least recently.
+    String? pick;
+    var pickAt = now;
+    for (final addr in _lastHeard.keys) {
+      if (now.difference(_lastHeard[addr]!).inSeconds > memberFreshSeconds) continue;
+      if (!_peripherals.containsKey(addr)) continue;
+      final at = _lastGossipAt[addr] ?? DateTime.fromMillisecondsSinceEpoch(0);
+      if (pick == null || at.isBefore(pickAt)) {
+        pick = addr;
+        pickAt = at;
+      }
+    }
+    if (pick == null) return;
+    _lastGossipRead = now;
+    _lastGossipAt[pick] = now;
+    final bytes = await _readChar(_peripherals[pick]!, _gossipUuid);
+    if (bytes == null) return;
+    final viaId = _addrToId[pick];
+    final via = viaId == null ? 'a herd mate' : (members[viaId]?.name ?? 'a herd mate');
+    var changed = false;
+    for (final sight in Gossip.decode(bytes)) {
+      if (sight.id == myId || sight.id == viaId) continue; // I know me; I hear them directly
+      final m = members.putIfAbsent(
+        sight.id,
+        () => Member(id: sight.id, name: sight.name.isEmpty ? 'Someone' : sight.name, isBellwether: false)
+          ..lastHeard = DateTime.fromMillisecondsSinceEpoch(0),
+      );
+      if (m.absorb(sight, via: via)) changed = true;
+    }
+    if (changed) notifyListeners();
+  }
+
   /// Members I can currently hear.
   List<Member> get membersInRange =>
-      members.values.where((m) => m.secondsSinceHeard <= memberFreshSeconds).toList();
+      members.values.where((m) => m.bleSeen && m.secondsSinceHeard <= memberFreshSeconds).toList();
 
   /// Members I have lost touch with (and not silenced).
   List<Member> get membersMissing => members.values
-      .where((m) => m.bleSeen && m.secondsSinceHeard >= strayAfterSeconds && !m.silenced)
+      .where((m) => m.everSeen && m.secondsSinceSeen >= strayAfterSeconds && !m.silenced)
       .toList()
-    ..sort((a, b) => b.secondsSinceHeard.compareTo(a.secondsSinceHeard));
+    ..sort((a, b) => b.secondsSinceSeen.compareTo(a.secondsSinceSeen));
 
   void silence(Member m) {
     m.silenced = true;
@@ -503,6 +610,11 @@ class HerdService extends ChangeNotifier {
   ({double lat, double lon})? _memberTarget(Member m) {
     if (m.hasLive()) return (lat: m.liveLat!, lon: m.liveLon!);
     final spot = m.lastSpot;
+    final g = m.gossipTime;
+    final gossipFresher = g != null &&
+        m.gossipLat != null &&
+        (!m.bleSeen || g.isAfter(m.lastHeard) || spot == null);
+    if (gossipFresher) return (lat: m.gossipLat!, lon: m.gossipLon!);
     return spot == null ? null : (lat: spot.latitude, lon: spot.longitude);
   }
 
@@ -616,6 +728,8 @@ class HerdService extends ChangeNotifier {
     await _posSub?.cancel();
     _tick?.cancel();
     _scanRestart?.cancel();
+    _gossipTimer?.cancel();
+    await _readReqSub?.cancel();
     _setCompass(false);
     _stopRelay();
     await _stateSub?.cancel();
@@ -632,6 +746,8 @@ class HerdService extends ChangeNotifier {
     _rssi.clear();
     members.clear();
     _addrToId.clear();
+    _peripherals.clear();
+    _lastGossipAt.clear();
     lastHerdTime = null;
     lastHerdSpot = null;
     status = HerdStatus.idle;
