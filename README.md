@@ -65,6 +65,10 @@ It leans on Bluetooth Low Energy, with only a little GPS, so it works without in
 | 5 | Gossip between phones (multi-hop mesh) | built (alpha, untested on devices) |
 | 4 | Map navigation from the Bellwether to a strayed member | built (alpha, untested on devices) |
 
+## Layout tests
+
+`test/layout_test.dart` draws every screen and sheet at three phone sizes (320x568 up to 411x800) and three text sizes (up to 2x) with very long names and codes, and fails on any overflow.
+
 ## Run it
 
 You need [Flutter](https://docs.flutter.dev/get-started/install) and two physical phones (Bluetooth doesn't work in simulators).

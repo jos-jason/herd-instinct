@@ -46,8 +46,8 @@ class HerdService extends ChangeNotifier {
   static const int rebuzzSeconds = 10;
   static const int bellwetherRebuzzSeconds = 30;
 
-  final CentralManager _central = CentralManager();
-  final PeripheralManager _peripheral = PeripheralManager();
+  late final CentralManager _central = CentralManager();
+  late final PeripheralManager _peripheral = PeripheralManager();
 
   HerdStatus status = HerdStatus.idle;
   String? error;
