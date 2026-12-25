@@ -34,6 +34,8 @@ It leans on Bluetooth Low Energy, with only a little GPS, so it works without in
 - Bluetooth presence detection (broadcast and scan together)
 - Straying detection, vibration pattern, and a compass arrow back to the spot where the herd was last heard
 - Keeps running with the screen off: an Android foreground service, and iOS background location and Bluetooth modes
+- **Bellwether:** switch it on when joining. The Bellwether's phone buzzes and shows a purple banner with an arrow when a herd mate drops out of range
+- **Member list:** everyone sees herd mates by name, who is in range, and an arrow toward anyone who has dropped out (to where you last heard them)
 - A "pretend I wandered off" test button, so you can see the buzz and arrow with one phone
 
 ## Known limits
@@ -42,6 +44,8 @@ It leans on Bluetooth Low Energy, with only a little GPS, so it works without in
   positions once you're out of range. Live positions need a small relay server (planned).
 - An iPhone in the background advertises in a way only other iPhones can see, so Android may miss a backgrounded iPhone.
 - Herd members are counted by Bluetooth address, which iOS rotates, so counts can be off by a little.
+- Names come from a quick Bluetooth connection to each new phone, which can be slow or fail on a busy herd; it retries.
+- Nothing stops two people choosing Bellwether; both get alerts.
 - Not yet tested with real people walking apart.
 
 ## Roadmap
@@ -50,7 +54,7 @@ It leans on Bluetooth Low Energy, with only a little GPS, so it works without in
 |---|---|---|
 | 1 | Join a herd, buzz the strayer, arrow toward the herd | built (alpha) |
 | 2 | Background reliability, sheep icon | built (alpha, untested on devices) |
-| 3 | A "Bellwether" who leads the herd, a member list, a straying alert for the Bellwether | planned |
+| 3 | A "Bellwether" who leads the herd, a member list, a straying alert for the Bellwether | built (alpha, untested on devices) |
 | 4 | Map navigation from the Bellwether to a strayed member, optional live-position relay | planned |
 
 ## Run it

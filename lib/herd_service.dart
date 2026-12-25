@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:math' as math;
 
 import 'package:bluetooth_low_energy/bluetooth_low_energy.dart';
@@ -9,6 +10,8 @@ import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
+
+import 'member.dart';
 
 /// Turns a herd code into a stable 128-bit service UUID so that only phones
 /// that typed the same code see each other.
@@ -29,11 +32,14 @@ UUID herdUuid(String code) {
 
 enum HerdStatus { idle, starting, together, straying, alone, error }
 
+final UUID _infoUuid = UUID.fromString('6f1d4e01-5a1c-4b7e-9d33-3a8c2f0e7b10');
+
 class HerdService extends ChangeNotifier {
   /// Seconds with no herd member heard before a member counts as straying.
   static const int strayAfterSeconds = 25;
   static const int memberFreshSeconds = 12;
   static const int rebuzzSeconds = 10;
+  static const int bellwetherRebuzzSeconds = 30;
 
   final CentralManager _central = CentralManager();
   final PeripheralManager _peripheral = PeripheralManager();
@@ -42,6 +48,15 @@ class HerdService extends ChangeNotifier {
   String? error;
   String herdCode = '';
   String myName = '';
+  bool isBellwether = false;
+  String myId = '';
+
+  /// Identified herd mates by member id, and which Bluetooth addresses are whom.
+  final Map<String, Member> members = {};
+  final Map<String, String> _addrToId = {};
+  final Map<String, DateTime> _identifyFailedAt = {};
+  bool _identifying = false;
+  DateTime? _lastBellwetherBuzz;
 
   /// Herd members heard recently, keyed by BLE address -> last heard + rssi.
   final Map<String, DateTime> _lastHeard = {};
@@ -97,9 +112,10 @@ class HerdService extends ChangeNotifier {
     return (b - h) * math.pi / 180;
   }
 
-  Future<void> join(String code, String name) async {
+  Future<void> join(String code, String name, {bool bellwether = false}) async {
     herdCode = code.trim();
     myName = name.trim();
+    isBellwether = bellwether;
     status = HerdStatus.starting;
     error = null;
     notifyListeners();
@@ -124,6 +140,22 @@ class HerdService extends ChangeNotifier {
       }
       final uuid = herdUuid(herdCode);
       _uuid = uuid;
+      final prefs = await SharedPreferences.getInstance();
+      myId = prefs.getString('id') ?? _newId();
+      await prefs.setString('id', myId);
+      await _peripheral.removeAllServices();
+      await _peripheral.addService(GATTService(
+        uuid: uuid,
+        isPrimary: true,
+        includedServices: [],
+        characteristics: [
+          GATTCharacteristic.immutable(
+            uuid: _infoUuid,
+            value: encodeMemberInfo(id: myId, name: myName, bellwether: isBellwether),
+            descriptors: [],
+          ),
+        ],
+      ));
       await _peripheral.startAdvertising(
         Advertisement(name: myName.isEmpty ? null : myName, serviceUUIDs: [uuid]),
       );
@@ -147,8 +179,8 @@ class HerdService extends ChangeNotifier {
           _restartScan();
         }
       });
-      final prefs = await SharedPreferences.getInstance();
       await prefs.setString('code', herdCode);
+      await prefs.setBool('bell', isBellwether);
       await prefs.setString('name', myName);
       status = HerdStatus.alone;
       notifyListeners();
@@ -211,19 +243,134 @@ class HerdService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final code = prefs.getString('code');
     if (code != null && code.isNotEmpty) {
-      await join(code, prefs.getString('name') ?? '');
+      await join(code, prefs.getString('name') ?? '',
+          bellwether: prefs.getBool('bell') ?? false);
     }
   }
 
+  static String _newId() {
+    final r = Random.secure();
+    return List.generate(8, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
+
   void _onDiscovered(DiscoveredEventArgs e) {
-    final id = e.peripheral.uuid.toString();
-    _lastHeard[id] = DateTime.now();
-    _rssi[id] = e.rssi;
-    lastHerdTime = DateTime.now();
+    final addr = e.peripheral.uuid.toString();
+    final now = DateTime.now();
+    _lastHeard[addr] = now;
+    _rssi[addr] = e.rssi;
+    lastHerdTime = now;
     if (me != null) lastHerdSpot = me;
+
+    final id = _addrToId[addr];
+    final member = id == null ? null : members[id];
+    if (member != null) {
+      member
+        ..lastHeard = now
+        ..rssi = e.rssi
+        ..lastSpot = me ?? member.lastSpot;
+    } else if (!_identifying) {
+      final failed = _identifyFailedAt[addr];
+      if (failed == null || now.difference(failed).inSeconds > 20) {
+        _identify(e.peripheral, addr);
+      }
+    }
+  }
+
+  /// Connects briefly to a herd mate and reads their name, id and role.
+  Future<void> _identify(Peripheral p, String addr) async {
+    _identifying = true;
+    try {
+      await _central.connect(p).timeout(const Duration(seconds: 10));
+      final services = await _central.discoverGATT(p).timeout(const Duration(seconds: 10));
+      final svc = services.firstWhere((x) => x.uuid.toString() == _uuid.toString());
+      final ch = svc.characteristics.firstWhere((c) => c.uuid.toString() == _infoUuid.toString());
+      final bytes = await _central.readCharacteristic(p, ch).timeout(const Duration(seconds: 10));
+      final info = decodeMemberInfo(bytes);
+      if (info == null || info.id == myId) {
+        _identifyFailedAt[addr] = DateTime.now();
+      } else {
+        _addrToId[addr] = info.id;
+        final known = members[info.id];
+        if (known == null) {
+          members[info.id] = info
+            ..lastHeard = DateTime.now()
+            ..rssi = _rssi[addr] ?? 0
+            ..lastSpot = me;
+        } else {
+          known
+            ..lastHeard = DateTime.now()
+            ..silenced = false
+            ..lastSpot = me ?? known.lastSpot;
+        }
+        notifyListeners();
+      }
+    } catch (_) {
+      _identifyFailedAt[addr] = DateTime.now();
+    } finally {
+      try {
+        await _central.disconnect(p);
+      } catch (_) {}
+      _identifying = false;
+    }
+  }
+
+  /// Members I can currently hear.
+  List<Member> get membersInRange =>
+      members.values.where((m) => m.secondsSinceHeard <= memberFreshSeconds).toList();
+
+  /// Members I have lost touch with (and not silenced).
+  List<Member> get membersMissing => members.values
+      .where((m) => m.secondsSinceHeard >= strayAfterSeconds && !m.silenced)
+      .toList()
+    ..sort((a, b) => b.secondsSinceHeard.compareTo(a.secondsSinceHeard));
+
+  void silence(Member m) {
+    m.silenced = true;
+    notifyListeners();
+  }
+
+  double? bearingToMember(Member m) {
+    final spot = m.lastSpot;
+    if (me == null || spot == null) return null;
+    return Geolocator.bearingBetween(me!.latitude, me!.longitude, spot.latitude, spot.longitude) % 360;
+  }
+
+  double? metresToMember(Member m) {
+    final spot = m.lastSpot;
+    if (me == null || spot == null) return null;
+    return Geolocator.distanceBetween(me!.latitude, me!.longitude, spot.latitude, spot.longitude);
+  }
+
+  double? arrowAngleFor(Member m) {
+    final b = bearingToMember(m);
+    if (b == null) return null;
+    return (b - (heading ?? 0)) * pi / 180;
+  }
+
+  /// The Bellwether is told when someone drops out of range.
+  void _checkMissingMembers() {
+    if (!isBellwether) return;
+    final missing = membersMissing;
+    var newlyMissing = false;
+    for (final m in members.values) {
+      final isMissing = missing.contains(m);
+      if (isMissing && !m.wasMissing) newlyMissing = true;
+      m.wasMissing = isMissing;
+    }
+    if (missing.isEmpty) return;
+    final now = DateTime.now();
+    final due = _lastBellwetherBuzz == null ||
+        now.difference(_lastBellwetherBuzz!).inSeconds >= bellwetherRebuzzSeconds;
+    if (newlyMissing || due) {
+      _lastBellwetherBuzz = now;
+      Vibration.hasVibrator().then((has) {
+        if (has) Vibration.vibrate(pattern: [0, 250, 120, 250, 120, 250]);
+      });
+    }
   }
 
   void _evaluate() {
+    _checkMissingMembers();
     final near = membersNearby > 0;
     final before = status;
     if (near) {
@@ -255,6 +402,19 @@ class HerdService extends ChangeNotifier {
     lastHerdTime = DateTime.now().subtract(const Duration(seconds: strayAfterSeconds + 1));
     _lastHeard.clear();
     lastHerdSpot ??= me;
+    // Give a one-phone tester something to chase: a pretend member who wandered north.
+    if (members.isEmpty && me != null) {
+      final ghost = Member(id: 'test', name: 'Test sheep', isBellwether: false)
+        ..lastHeard = DateTime.now().subtract(const Duration(seconds: strayAfterSeconds + 20))
+        ..lastSpot = Position(
+          latitude: me!.latitude + 0.0004,
+          longitude: me!.longitude,
+          timestamp: DateTime.now(),
+          accuracy: 5, altitude: 0, altitudeAccuracy: 0,
+          heading: 0, headingAccuracy: 0, speed: 0, speedAccuracy: 0,
+        );
+      members['test'] = ghost;
+    }
     _evaluate();
   }
 
@@ -276,6 +436,8 @@ class HerdService extends ChangeNotifier {
     (await SharedPreferences.getInstance()).remove('code');
     _lastHeard.clear();
     _rssi.clear();
+    members.clear();
+    _addrToId.clear();
     lastHerdTime = null;
     lastHerdSpot = null;
     status = HerdStatus.idle;

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../herd_service.dart';
+import '../member.dart';
 import '../theme.dart';
 
 class HerdScreen extends StatelessWidget {
@@ -33,7 +34,7 @@ class HerdScreen extends StatelessWidget {
                     color: HerdColors.thistle.withValues(alpha: straying ? 0.9 : 0.3),
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Text('Herd ${s.herdCode.toUpperCase()}',
+                  child: Text('Herd ${s.herdCode.toUpperCase()}${s.isBellwether ? ' · Bellwether' : ''}',
                       style: TextStyle(fontWeight: FontWeight.w700, color: straying ? HerdColors.ink : fg)),
                 ),
                 const Spacer(),
@@ -53,10 +54,19 @@ class HerdScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(_subtitle(s), style: TextStyle(fontSize: 16, color: fg.withValues(alpha: 0.65))),
+              if (s.isBellwether && s.membersMissing.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                _MissingBanner(service: s),
+              ],
               Expanded(
-                child: Center(
-                  child: straying ? _Arrow(service: s) : _Calm(service: s, alone: alone),
-                ),
+                child: straying
+                    ? Center(child: _Arrow(service: s))
+                    : Column(children: [
+                        const SizedBox(height: 12),
+                        Center(child: _Calm(service: s, alone: alone)),
+                        const SizedBox(height: 16),
+                        Expanded(child: _MemberList(service: s)),
+                      ]),
               ),
               if (s.me == null)
                 Text('Waiting for a GPS fix…',
@@ -102,14 +112,14 @@ class _Calm extends StatelessWidget {
     final n = service.membersNearby;
     return Column(mainAxisSize: MainAxisSize.min, children: [
       Container(
-        width: 200, height: 200,
+        width: 130, height: 130,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: alone ? HerdColors.sky.withValues(alpha: 0.25) : HerdColors.grass.withValues(alpha: 0.5),
         ),
         alignment: Alignment.center,
         child: Text(alone ? '…' : '$n',
-            style: const TextStyle(fontSize: 80, fontWeight: FontWeight.w800)),
+            style: const TextStyle(fontSize: 52, fontWeight: FontWeight.w800)),
       ),
     ]);
   }
@@ -162,4 +172,126 @@ class _ArrowPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter old) => false;
+}
+
+class _MemberList extends StatelessWidget {
+  const _MemberList({required this.service});
+  final HerdService service;
+  @override
+  Widget build(BuildContext context) {
+    final list = service.members.values.toList()
+      ..sort((a, b) => a.secondsSinceHeard.compareTo(b.secondsSinceHeard));
+    if (list.isEmpty) {
+      return const Align(
+        alignment: Alignment.topCenter,
+        child: Text('Herd mates appear here once their phones are heard.',
+            textAlign: TextAlign.center, style: TextStyle(color: Colors.black45)),
+      );
+    }
+    return ListView.separated(
+      itemCount: list.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (_, i) => _MemberTile(service: service, m: list[i]),
+    );
+  }
+}
+
+class _MemberTile extends StatelessWidget {
+  const _MemberTile({required this.service, required this.m});
+  final HerdService service;
+  final Member m;
+  @override
+  Widget build(BuildContext context) {
+    final here = m.secondsSinceHeard <= HerdService.memberFreshSeconds;
+    final gone = m.secondsSinceHeard >= HerdService.strayAfterSeconds;
+    final angle = gone ? service.arrowAngleFor(m) : null;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: gone ? HerdColors.thistle.withValues(alpha: 0.18) : HerdColors.mist,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(children: [
+        Container(
+          width: 12, height: 12,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: here ? HerdColors.grass : gone ? HerdColors.thistle : HerdColors.sky,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Flexible(
+                child: Text(m.name,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              ),
+              if (m.isBellwether) ...[
+                const SizedBox(width: 6),
+                const Icon(Icons.notifications, size: 16, color: HerdColors.thistle),
+              ],
+            ]),
+            Text(
+              here
+                  ? 'In range'
+                  : gone
+                      ? 'Out of range for ${m.secondsSinceHeard}s'
+                      : 'Fading…',
+              style: const TextStyle(color: Colors.black54),
+            ),
+          ]),
+        ),
+        if (angle != null)
+          Transform.rotate(
+            angle: angle,
+            child: const Icon(Icons.navigation, size: 30, color: HerdColors.ink),
+          ),
+      ]),
+    );
+  }
+}
+
+class _MissingBanner extends StatelessWidget {
+  const _MissingBanner({required this.service});
+  final HerdService service;
+  @override
+  Widget build(BuildContext context) {
+    final m = service.membersMissing.first;
+    final more = service.membersMissing.length - 1;
+    final angle = service.arrowAngleFor(m);
+    final metres = service.metresToMember(m);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: HerdColors.thistle,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(children: [
+        if (angle != null)
+          Transform.rotate(
+            angle: angle,
+            child: const Icon(Icons.navigation, size: 40, color: HerdColors.ink),
+          ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${m.name} wandered off${more > 0 ? ' (+$more more)' : ''}',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: HerdColors.ink)),
+            Text(
+              '${m.secondsSinceHeard}s out of range'
+              '${metres == null ? '' : ' · last near ${metres.round()} m away'}',
+              style: const TextStyle(color: HerdColors.ink),
+            ),
+          ]),
+        ),
+        TextButton(
+          onPressed: () => service.silence(m),
+          style: TextButton.styleFrom(foregroundColor: HerdColors.ink),
+          child: const Text('Got it'),
+        ),
+      ]),
+    );
+  }
 }

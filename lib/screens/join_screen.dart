@@ -13,6 +13,7 @@ class JoinScreen extends StatefulWidget {
 class _JoinScreenState extends State<JoinScreen> {
   final code = TextEditingController();
   final name = TextEditingController();
+  bool bellwether = false;
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +49,17 @@ class _JoinScreenState extends State<JoinScreen> {
                 textCapitalization: TextCapitalization.characters,
                 decoration: const InputDecoration(hintText: 'Herd code (everyone types the same one)'),
               ),
+              const SizedBox(height: 6),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                activeThumbColor: HerdColors.ink,
+                activeTrackColor: HerdColors.thistle,
+                title: const Text('I\'m the Bellwether',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('The leader gets alerted when someone wanders off.'),
+                value: bellwether,
+                onChanged: (v) => setState(() => bellwether = v),
+              ),
               if (err != null) ...[
                 const SizedBox(height: 12),
                 Text(err, style: const TextStyle(color: Color(0xFFB3261E))),
@@ -56,7 +68,7 @@ class _JoinScreenState extends State<JoinScreen> {
               FilledButton(
                 onPressed: () {
                   if (code.text.trim().isEmpty) return;
-                  widget.service.join(code.text, name.text);
+                  widget.service.join(code.text, name.text, bellwether: bellwether);
                 },
                 child: const Text('Join the herd'),
               ),

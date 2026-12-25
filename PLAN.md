@@ -18,6 +18,15 @@ launch; scan restarts every 5 min and when Bluetooth comes back on. Icon: three 
 Known: iPhones advertising in the background use Apple's overflow area, which only other iPhones can
 see, so Android may miss a backgrounded iPhone. If testing shows this, add a tiny relay server.
 
+Step 3 (built, untested on devices): every phone hosts a tiny read-only Bluetooth service with its
+id, name and role. A phone that hears an unknown herd mate connects once, reads it, and from then
+on tracks that member by id (addresses rotate, ids do not). Bellwether = a switch at join. The
+Bellwether's phone buzzes (and shows a banner) when a known member is out of range 25 s; "Got it"
+silences that member until they are heard again. Everyone gets a member list with per-member arrows
+toward where that member was last heard. One-phone test: the test button adds a pretend member.
+Limits: only members I hear directly are listed (no relaying through other phones); the arrow is
+still "last heard" not live.
+
 Next
 3. Bellwether role, member list, straying member alert, optional position relay.
 4. Bellwether map navigation (open Apple/Google Maps to the strayed member).
