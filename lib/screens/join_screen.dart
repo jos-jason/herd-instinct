@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../herd_crypto.dart';
 import '../herd_service.dart';
 import '../theme.dart';
 import 'qr_screens.dart';
@@ -49,8 +50,24 @@ class _JoinScreenState extends State<JoinScreen> {
               TextField(
                 controller: code,
                 textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(hintText: 'Herd code (everyone types the same one)'),
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'Herd code (everyone types the same one)',
+                  suffixIcon: IconButton(
+                    tooltip: 'Make a strong code',
+                    icon: const Icon(Icons.casino_outlined),
+                    onPressed: () => setState(() => code.text = generateHerdCode()),
+                  ),
+                ),
               ),
+              if (widget.service.relayEnabled && code.text.trim().isNotEmpty && isWeakCode(code.text))
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Live locations are only as private as this code. Tap the dice for a strong one.',
+                    style: TextStyle(fontSize: 13, color: Color(0xFF7A5C99)),
+                  ),
+                ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: () async {

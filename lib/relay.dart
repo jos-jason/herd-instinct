@@ -1,12 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:crypto/crypto.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-/// Room name sent to the server: a hash, so the server never learns the herd code.
-String relayRoom(String herdCode) =>
-    sha256.convert(utf8.encode('herd-instinct-room:${herdCode.trim().toLowerCase()}')).toString();
+import 'herd_crypto.dart';
 
 bool validRelayUrl(String url) {
   final u = Uri.tryParse(url.trim());
@@ -22,18 +19,34 @@ class PeerUpdate {
   final DateTime? time;
 }
 
-PeerUpdate? parsePeer(Map<String, dynamic> m) {
-  final id = m['id'];
-  if (id is! String || id.isEmpty) return null;
-  final lat = m['lat'], lon = m['lon'], ts = m['ts'];
+/// Combines the two decrypted halves of a peer message. Positions outside a sane
+/// time window are dropped, so replayed old blobs can't move anyone.
+PeerUpdate? peerFromPlain(String id, Map<String, dynamic>? info, Map<String, dynamic>? pos, {DateTime? now}) {
+  if (id.isEmpty || info == null) return null;
+  final name = (info['n'] as String?)?.trim() ?? '';
+  double? lat, lon, acc;
+  DateTime? time;
+  if (pos != null) {
+    final la = pos['lat'], lo = pos['lon'], ts = pos['ts'];
+    if (la is num && lo is num && ts is int && la.abs() <= 90 && lo.abs() <= 180) {
+      final t = DateTime.fromMillisecondsSinceEpoch(ts);
+      final age = (now ?? DateTime.now()).difference(t).inSeconds;
+      if (age >= -120 && age <= 600) {
+        lat = la.toDouble();
+        lon = lo.toDouble();
+        acc = pos['acc'] is num ? (pos['acc'] as num).toDouble() : null;
+        time = t.isAfter(now ?? DateTime.now()) ? (now ?? DateTime.now()) : t;
+      }
+    }
+  }
   return PeerUpdate(
     id: id,
-    name: (m['name'] as String?)?.trim().isNotEmpty == true ? m['name'] as String : 'Someone',
-    bellwether: m['b'] == 1,
-    lat: lat is num ? lat.toDouble() : null,
-    lon: lon is num ? lon.toDouble() : null,
-    accuracy: m['acc'] is num ? (m['acc'] as num).toDouble() : null,
-    time: ts is int ? DateTime.fromMillisecondsSinceEpoch(ts) : null,
+    name: name.isEmpty ? 'Someone' : name,
+    bellwether: info['b'] == 1,
+    lat: lat,
+    lon: lon,
+    accuracy: acc,
+    time: time,
   );
 }
 
@@ -42,7 +55,7 @@ PeerUpdate? parsePeer(Map<String, dynamic> m) {
 class RelayClient {
   RelayClient({
     required this.url,
-    required this.room,
+    required this.crypto,
     required this.id,
     required this.name,
     required this.bellwether,
@@ -51,7 +64,8 @@ class RelayClient {
     required this.onConnected,
   });
 
-  final String url, room, id, name;
+  final String url, id, name;
+  final HerdCrypto crypto;
   final bool bellwether;
   final void Function(PeerUpdate) onPeer;
   final void Function(String id) onGone;
@@ -71,7 +85,8 @@ class RelayClient {
       final ch = WebSocketChannel.connect(Uri.parse(url));
       _ch = ch;
       await ch.ready.timeout(const Duration(seconds: 10));
-      ch.sink.add(jsonEncode({'t': 'hello', 'room': room, 'id': id, 'name': name, 'b': bellwether ? 1 : 0}));
+      final info = await crypto.seal({'n': name, 'b': bellwether ? 1 : 0});
+      ch.sink.add(jsonEncode({'t': 'hello', 'v': 2, 'room': crypto.room, 'id': id, 'info': info}));
       _set(true);
       _backoff = 2;
       ch.stream.listen(_onMessage, onDone: _lost, onError: (_) => _lost(), cancelOnError: true);
@@ -80,22 +95,29 @@ class RelayClient {
     }
   }
 
-  void _onMessage(dynamic raw) {
+  Future<void> _onMessage(dynamic raw) async {
     try {
       final m = jsonDecode(raw as String) as Map<String, dynamic>;
       switch (m['t']) {
         case 'peers':
           for (final p in (m['peers'] as List)) {
-            final u = parsePeer(p as Map<String, dynamic>);
-            if (u != null && u.id != id) onPeer(u);
+            await _peer(p as Map<String, dynamic>);
           }
         case 'peer':
-          final u = parsePeer(m);
-          if (u != null && u.id != id) onPeer(u);
+          await _peer(m);
         case 'gone':
           if (m['id'] is String) onGone(m['id'] as String);
       }
     } catch (_) {}
+  }
+
+  Future<void> _peer(Map<String, dynamic> m) async {
+    final pid = m['id'];
+    if (pid is! String || pid == id) return;
+    final info = m['info'] is String ? await crypto.open(m['info'] as String) : null;
+    final pos = m['pos'] is String ? await crypto.open(m['pos'] as String) : null;
+    final u = peerFromPlain(pid, info, pos);
+    if (u != null) onPeer(u);
   }
 
   void _lost() {
@@ -116,9 +138,15 @@ class RelayClient {
     onConnected(v);
   }
 
-  void sendPos(double lat, double lon, double accuracy) {
+  Future<void> sendPos(double lat, double lon, double accuracy) async {
     if (!connected) return;
-    _ch?.sink.add(jsonEncode({'t': 'pos', 'lat': lat, 'lon': lon, 'acc': accuracy}));
+    final ct = await crypto.seal({
+      'lat': lat,
+      'lon': lon,
+      'acc': accuracy,
+      'ts': DateTime.now().millisecondsSinceEpoch,
+    });
+    if (connected) _ch?.sink.add(jsonEncode({'t': 'pos', 'ct': ct}));
   }
 
   void stop() {

@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
 
 import 'gossip.dart';
+import 'herd_crypto.dart';
 import 'member.dart';
 import 'power.dart';
 import 'relay.dart';
@@ -19,7 +20,7 @@ import 'relay.dart';
 /// Turns a herd code into a stable 128-bit service UUID so that only phones
 /// that typed the same code see each other.
 UUID herdUuid(String code) {
-  final text = 'herd-instinct:${code.trim().toLowerCase()}';
+  final text = 'herd-instinct:${normalizeCode(code)}';
   final bytes = List<int>.filled(16, 0);
   for (var lane = 0; lane < 4; lane++) {
     var h = 0x811C9DC5 ^ (lane * 0x9E3779B1);
@@ -344,11 +345,17 @@ class HerdService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _startRelay() {
+  int _relayGen = 0;
+
+  Future<void> _startRelay() async {
     if (!relayEnabled || !validRelayUrl(relayUrl)) return;
+    final gen = ++_relayGen;
+    // Deriving the key takes a moment on purpose (it makes guessing codes slower).
+    final crypto = await HerdCrypto.derive(herdCode);
+    if (gen != _relayGen) return; // left the herd or changed settings meanwhile
     _relay = RelayClient(
       url: relayUrl,
-      room: relayRoom(herdCode),
+      crypto: crypto,
       id: myId,
       name: myName,
       bellwether: isBellwether,
@@ -368,6 +375,7 @@ class HerdService extends ChangeNotifier {
   }
 
   void _stopRelay() {
+    _relayGen++;
     _relay?.stop();
     _relay = null;
     relayConnected = false;
@@ -384,7 +392,7 @@ class HerdService extends ChangeNotifier {
       () => Member(id: u.id, name: u.name, isBellwether: u.bellwether)
         ..lastHeard = DateTime.fromMillisecondsSinceEpoch(0),
     );
-    if (u.lat != null && u.lon != null) {
+    if (u.lat != null && u.lon != null && (m.liveTime == null || (u.time ?? DateTime.now()).isAfter(m.liveTime!))) {
       m
         ..liveLat = u.lat
         ..liveLon = u.lon

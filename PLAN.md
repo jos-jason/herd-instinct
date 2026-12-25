@@ -40,3 +40,11 @@ freshest of live relay position, gossip, or my own last-heard spot.
 Limits: a phone that hears nobody cannot receive gossip (nothing to connect to), so the person who
 strayed still relies on the arrow to the last-heard spot; positions are rounded to ~1 m and the
 reporter's position stands in for the sighted person's.
+
+Step 6 (built, untested on devices): relay v2 is end-to-end encrypted. Key and room id both come from
+PBKDF2(herd code, 60k rounds); positions, names and roles are AES-256-GCM sealed; the server relays blobs.
+Verified: unit tests (round trip, wrong herd, tamper, replay window), node protocol tests, and the Dart
+client talking to the real server. Limit: a guessable code is guessable; the join screen warns and offers
+a generator. Idea: QR carries a random key so no typed code is needed.
+Next (phase 7 proposal): safety calls (SOS, "Baa!" ping, roll call). They need phone-to-phone commands,
+carried over the relay when on and gossip when off.

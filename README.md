@@ -37,7 +37,7 @@ It leans on Bluetooth Low Energy, with only a little GPS, so it works without in
 - **Bellwether:** switch it on when joining. The Bellwether's phone buzzes and shows a purple banner with an arrow when a herd mate drops out of range
 - **Member list:** everyone sees herd mates by name, who is in range, and an arrow toward anyone who has dropped out (to where you last heard them)
 - **QR joining:** any member can tap the QR icon to show the herd's join code; newcomers tap "Scan a herd QR code" on the join screen. The QR holds only the herd code
-- **Optional live locations:** turn on "Live locations" and point the app at a relay server (see [`server/`](server/README.md)) so arrows follow where people are *now*. Off by default; Bluetooth keeps working with no internet
+- **Optional live locations:** turn on "Live locations" and point the app at a relay server (see [`server/`](server/README.md)) so arrows follow where people are *now*. Off by default, and **end-to-end encrypted** with a key from the herd code so the relay only sees sealed messages (use the dice button for a strong code). Bluetooth keeps working with no internet
 - **Battery-aware:** cheap, low-accuracy location while the herd is together; GPS and compass only wake when someone is lost (see [`docs/battery-and-next.md`](docs/battery-and-next.md))
 - **Map navigation:** the Bellwether can tap Navigate on a missing member (banner or list) for walking directions in Apple Maps or Google Maps. A straying phone gets "Walking directions" back to the herd. With live locations on, it routes to where they are now; otherwise to where they were last heard, and says so
 - **Gossip between phones:** phones quietly tell each other "I saw Sam 12 s ago, about here", up to 3 hops. A herd can be longer than one phone's Bluetooth range, a member someone else can still see doesn't trigger a false "wandered off", and arrows can point to where a neighbour last saw them, with no internet
@@ -61,6 +61,7 @@ It leans on Bluetooth Low Energy, with only a little GPS, so it works without in
 | 2 | Background reliability, sheep icon | built (alpha, untested on devices) |
 | 3 | A "Bellwether" who leads the herd, a member list, a straying alert for the Bellwether | built (alpha, untested on devices) |
 | 3.5 | Optional live-location relay, QR joining, adaptive low-power GPS | built (alpha, untested on devices) |
+| 6 | End-to-end encrypted live locations, strong-code generator | built (alpha, untested on devices) |
 | 5 | Gossip between phones (multi-hop mesh) | built (alpha, untested on devices) |
 | 4 | Map navigation from the Bellwether to a strayed member | built (alpha, untested on devices) |
 

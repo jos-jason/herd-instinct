@@ -30,23 +30,23 @@ void main() {
   });
 
   group('relay', () {
-    test('room is a stable hash that hides the code', () {
-      expect(relayRoom('Meadow'), relayRoom(' meadow '));
-      expect(relayRoom('meadow'), isNot(relayRoom('pasture')));
-      expect(relayRoom('meadow').length, 64);
-      expect(relayRoom('meadow').contains('meadow'), isFalse);
-    });
     test('url validation', () {
       expect(validRelayUrl('wss://herd.example.com'), isTrue);
       expect(validRelayUrl('http://x.com'), isFalse);
       expect(validRelayUrl('nonsense'), isFalse);
     });
-    test('peer parsing', () {
-      final p = parsePeer({'id': 'a', 'name': 'Maya', 'b': 1, 'lat': 51.5, 'lon': -0.1, 'ts': 1700000000000})!;
-      expect(p.bellwether, isTrue);
-      expect(p.lat, 51.5);
-      expect(parsePeer({'name': 'x'}), isNull);
-      expect(parsePeer({'id': 'a'})!.lat, isNull);
+    test('peer decoding keeps fresh positions and drops replayed old ones', () {
+      final now = DateTime(2026, 1, 1, 12);
+      int ms(int agoSeconds) => now.subtract(Duration(seconds: agoSeconds)).millisecondsSinceEpoch;
+      final info = {'n': 'Maya', 'b': 1};
+      final fresh = peerFromPlain('a', info, {'lat': 51.5, 'lon': -0.1, 'ts': ms(5)}, now: now)!;
+      expect(fresh.bellwether, isTrue);
+      expect(fresh.lat, 51.5);
+      final replayed = peerFromPlain('a', info, {'lat': 51.5, 'lon': -0.1, 'ts': ms(3600)}, now: now)!;
+      expect(replayed.lat, isNull); // still a member, but no position
+      expect(peerFromPlain('a', info, {'lat': 999, 'lon': 0, 'ts': ms(1)}, now: now)!.lat, isNull);
+      expect(peerFromPlain('a', null, null), isNull);
+      expect(peerFromPlain('', info, null), isNull);
     });
   });
 }

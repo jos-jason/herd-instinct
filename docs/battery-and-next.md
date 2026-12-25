@@ -39,7 +39,7 @@ Precision wakes up only when it is needed, and goes back to sleep afterwards.
 - **Mesh gossip (built, phase 5):** phones pass along "I last saw Sam 40 s ago near here". Next: measure its battery cost, and let a phone that hears nobody still be found by gossip pulled from phones that hear it.
 
 **Safety and trust**
-- **End-to-end encryption:** encrypt relay positions with a key derived from the herd code, so even the relay operator sees nothing.
+- **End-to-end encryption (built, phase 6).** Next: stop trusting a typed code at all by putting a random key in the QR code.
 - **Roll call:** the Bellwether taps once, every phone answers, and the headcount and missing names appear.
 - **"Baa!" ping:** make a lost phone play a loud sheep sound (even on silent) to be found, with consent given at join.
 - **SOS:** a long press sends "I need help" plus position to everyone.

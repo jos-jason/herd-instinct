@@ -46,8 +46,10 @@ void showLiveSettings(BuildContext context, HerdService service) {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Whoever runs the relay can see herd members\' positions while they are shared. '
-              'Use a server you trust, over wss://. The herd code itself is never sent.',
+              'Positions and names are encrypted on your phone with a key made from the herd code, so '
+              'the relay only passes sealed messages. It can still see that phones are connected and '
+              'when they send. That privacy is only as strong as the code, so use a generated one '
+              'and a wss:// server.',
               style: TextStyle(fontSize: 13, color: Colors.black45),
             ),
           ],
