@@ -18,6 +18,7 @@ Future<void> main() async {
   // a different herd code in the same room id space cannot read it
   final wrong = await HerdCrypto.derive('other-code-123');
   assert(wrong.room != c.room);
+  // ignore: avoid_print
   print('e2e ok: bell saw ${last.name} at ${last.lat}, ${last.lon}');
   bell.stop(); sheep.stop();
 }
