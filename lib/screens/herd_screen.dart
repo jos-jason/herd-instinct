@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../herd_service.dart';
 import '../member.dart';
 import '../theme.dart';
+import 'qr_screens.dart';
 
 class HerdScreen extends StatelessWidget {
   const HerdScreen({super.key, required this.service});
@@ -38,6 +39,11 @@ class HerdScreen extends StatelessWidget {
                       style: TextStyle(fontWeight: FontWeight.w700, color: straying ? HerdColors.ink : fg)),
                 ),
                 const Spacer(),
+                IconButton(
+                  tooltip: 'Show join QR',
+                  onPressed: () => showHerdQr(context, s.herdCode),
+                  icon: Icon(Icons.qr_code_2, color: fg),
+                ),
                 TextButton(
                   onPressed: s.leave,
                   child: Text('Leave', style: TextStyle(color: fg)),

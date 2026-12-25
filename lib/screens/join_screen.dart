@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../herd_service.dart';
 import '../theme.dart';
+import 'qr_screens.dart';
 
 class JoinScreen extends StatefulWidget {
   const JoinScreen({super.key, required this.service});
@@ -48,6 +49,23 @@ class _JoinScreenState extends State<JoinScreen> {
                 controller: code,
                 textCapitalization: TextCapitalization.characters,
                 decoration: const InputDecoration(hintText: 'Herd code (everyone types the same one)'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final scanned = await Navigator.of(context).push<String>(
+                    MaterialPageRoute(builder: (_) => const QrScanScreen()),
+                  );
+                  if (scanned != null) setState(() => code.text = scanned);
+                },
+                icon: const Icon(Icons.qr_code_scanner),
+                label: const Text('Scan a herd QR code'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: HerdColors.ink,
+                  side: const BorderSide(color: HerdColors.grass, width: 2),
+                  minimumSize: const Size.fromHeight(48),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
               ),
               const SizedBox(height: 6),
               SwitchListTile(

@@ -36,6 +36,7 @@ It leans on Bluetooth Low Energy, with only a little GPS, so it works without in
 - Keeps running with the screen off: an Android foreground service, and iOS background location and Bluetooth modes
 - **Bellwether:** switch it on when joining. The Bellwether's phone buzzes and shows a purple banner with an arrow when a herd mate drops out of range
 - **Member list:** everyone sees herd mates by name, who is in range, and an arrow toward anyone who has dropped out (to where you last heard them)
+- **QR joining:** any member can tap the QR icon to show the herd's join code; newcomers tap "Scan a herd QR code" on the join screen. The QR holds only the herd code
 - A "pretend I wandered off" test button, so you can see the buzz and arrow with one phone
 
 ## Known limits

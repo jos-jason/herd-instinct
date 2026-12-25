@@ -66,6 +66,8 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Herd Instinct uses the camera to scan a herd's QR code so you can join it.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Herd Instinct uses Bluetooth to notice when members of your herd are nearby.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
