@@ -506,6 +506,18 @@ class HerdService extends ChangeNotifier {
     return spot == null ? null : (lat: spot.latitude, lon: spot.longitude);
   }
 
+  /// Where to send the Bellwether's map app: live position if fresh, else last-heard spot.
+  ({double lat, double lon, bool live})? navTargetFor(Member m) {
+    final t = _memberTarget(m);
+    return t == null ? null : (lat: t.lat, lon: t.lon, live: m.hasLive());
+  }
+
+  /// Where to send a straying phone's map app: the herd.
+  ({double lat, double lon, bool live})? get navTargetToHerd {
+    final t = _herdTarget;
+    return t == null ? null : (lat: t.lat, lon: t.lon, live: pointingAtLiveHerd);
+  }
+
   double? bearingToMember(Member m) {
     final t = _memberTarget(m);
     if (me == null || t == null) return null;

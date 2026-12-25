@@ -50,4 +50,4 @@ Precision wakes up only when it is needed, and goes back to sleep afterwards.
 - **Apple Watch and Wear OS buzzes**, for when the phone is in a pocket or bag.
 - **Trail breadcrumbs:** a faint line showing where a lost member walked.
 - **Bellwether handoff:** pass the role to someone else with one tap.
-- **Phase 4 as planned:** open Apple/Google Maps navigation to a strayed member (now able to use live position when the relay is on).
+- **Navigation follow-through (phase 4 is built):** re-send the route when a live position moves far, and an in-app map showing the whole herd.

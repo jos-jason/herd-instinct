@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../herd_service.dart';
 import '../member.dart';
 import '../theme.dart';
+import 'navigate.dart';
 import 'qr_screens.dart';
 import 'settings_sheet.dart';
 
@@ -194,6 +195,19 @@ class _Arrow extends StatelessWidget {
       ),
       const SizedBox(height: 16),
       const Text('Walk this way to rejoin', style: TextStyle(color: Colors.white70, fontSize: 16)),
+      const SizedBox(height: 14),
+      OutlinedButton.icon(
+        onPressed: () => navigateTo(context,
+            label: 'the herd',
+            target: service.navTargetToHerd,
+            secondsSinceHeard: service.secondsSinceHerd),
+        icon: const Icon(Icons.directions_walk, size: 18),
+        label: const Text('Walking directions'),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Colors.white,
+          side: const BorderSide(color: Colors.white38),
+        ),
+      ),
     ]);
   }
 }
@@ -299,6 +313,15 @@ class _MemberTile extends StatelessWidget {
             angle: angle,
             child: const Icon(Icons.navigation, size: 30, color: HerdColors.ink),
           ),
+        if (service.isBellwether && (gone || m.hasLive()) && !here)
+          IconButton(
+            tooltip: 'Navigate to ${m.name}',
+            onPressed: () => navigateTo(context,
+                label: m.name,
+                target: service.navTargetFor(m),
+                secondsSinceHeard: m.bleSeen ? m.secondsSinceHeard : null),
+            icon: const Icon(Icons.directions_walk),
+          ),
       ]),
     );
   }
@@ -337,11 +360,26 @@ class _MissingBanner extends StatelessWidget {
             ),
           ]),
         ),
-        TextButton(
-          onPressed: () => service.silence(m),
-          style: TextButton.styleFrom(foregroundColor: HerdColors.ink),
-          child: const Text('Got it'),
-        ),
+        Column(mainAxisSize: MainAxisSize.min, children: [
+          FilledButton.icon(
+            onPressed: () => navigateTo(context,
+                label: m.name,
+                target: service.navTargetFor(m),
+                secondsSinceHeard: m.secondsSinceHeard),
+            icon: const Icon(Icons.directions_walk, size: 18),
+            label: const Text('Navigate'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+          ),
+          TextButton(
+            onPressed: () => service.silence(m),
+            style: TextButton.styleFrom(foregroundColor: HerdColors.ink),
+            child: const Text('Got it'),
+          ),
+        ]),
       ]),
     );
   }
