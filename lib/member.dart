@@ -17,6 +17,15 @@ class Member {
   Position? lastSpot;
 
   /// The Bellwether has acknowledged that this member is out of range.
+  /// Heard directly over Bluetooth at least once (relay-only members don't trigger "wandered off").
+  bool bleSeen = false;
+
+  /// Live position from the relay server, when that option is on.
+  double? liveLat, liveLon;
+  DateTime? liveTime;
+  bool hasLive([int maxAgeSeconds = 90]) =>
+      liveLat != null && liveTime != null && DateTime.now().difference(liveTime!).inSeconds <= maxAgeSeconds;
+
   bool silenced = false;
   bool wasMissing = false;
 

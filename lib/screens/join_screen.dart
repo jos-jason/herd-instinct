@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../herd_service.dart';
 import '../theme.dart';
 import 'qr_screens.dart';
+import 'settings_sheet.dart';
 
 class JoinScreen extends StatefulWidget {
   const JoinScreen({super.key, required this.service});
@@ -77,6 +78,14 @@ class _JoinScreenState extends State<JoinScreen> {
                 subtitle: const Text('The leader gets alerted when someone wanders off.'),
                 value: bellwether,
                 onChanged: (v) => setState(() => bellwether = v),
+              ),
+              TextButton.icon(
+                onPressed: () => showLiveSettings(context, widget.service),
+                icon: const Icon(Icons.public, size: 18),
+                label: Text(widget.service.relayEnabled
+                    ? 'Live locations: on'
+                    : 'Live locations: off (Bluetooth only)'),
+                style: TextButton.styleFrom(foregroundColor: Colors.black54, padding: EdgeInsets.zero),
               ),
               if (err != null) ...[
                 const SizedBox(height: 12),

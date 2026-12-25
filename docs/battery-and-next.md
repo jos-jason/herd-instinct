@@ -1,0 +1,53 @@
+# Battery plan and what's next
+
+> Numbers below are design intent, **not measurements**. Step zero of the next phase is to measure
+> on real phones (Android: `adb shell dumpsys batterystats`; iOS: Xcode Energy gauge).
+
+## Principle: spend energy only where someone is lost
+
+When the herd is together, Bluetooth already says "everyone's here". So the phone idles.
+Precision wakes up only when it is needed, and goes back to sleep afterwards.
+
+| Factor | Together (sleepy) | Someone lost (alert) | Status |
+|---|---|---|---|
+| **GPS / location** | low accuracy (Wi-Fi/cell), 30 m filter, 30 s interval | high accuracy, 5 m filter, 3 s | built (`power.dart`) |
+| **Compass** | off | on, only to draw an arrow | built |
+| **Relay uploads** | every 60 s if moved 25 m, else every 5 min | every 5 s if moved 5 m | built |
+| **Evaluation timer** | every 4 s | every 1 s | built |
+| **GATT name reads** | once per new phone, then cached by member id | same | built |
+| **Alert hold** | stays alert 20 s after the last problem, to avoid flapping | | built |
+| **Screen** | the straying screen is pure black (cheap on OLED) | | built |
+| **BLE scan duty** | plugin scans at its default mode | | next: native low-power scan filters |
+| **BLE advertise interval** | default | | next: low-power advertising on Android |
+| **Android wake lock** | currently held by the location service | | next: measure with and without |
+| **Network** | relay is off by default; one socket when on | | built |
+
+## Next battery work (in order)
+
+1. Measure a one-hour walk with 3 phones: drain per hour in sleepy vs alert.
+2. Android: write a small native scanner using `SCAN_MODE_LOW_POWER`, hardware scan filters on the herd UUID, and batched results.
+3. Try dropping the wake lock; Bluetooth callbacks and the foreground service may be enough.
+4. Use the motion sensor to sleep GPS completely when the phone has been still for a minute (sitting at a picnic).
+5. Adaptive stray threshold: stretch the 25 s check when everyone is stationary.
+6. Share battery level with the herd, so the Bellwether knows whose phone is about to die.
+
+## Cool things to build next
+
+**Make the arrow real**
+- **Precise direction when close:** iPhones (U1/U2 chips, Nearby Interaction) and newer Androids (UWB, Bluetooth 6 Channel Sounding) can measure real distance and direction to another phone within ~10-30 m, with no GPS at all. Perfect for the last stretch of finding a lost member.
+- **Mesh gossip:** phones pass along "I last saw Sam 40 s ago near here". The Bellwether learns about Sam from people near him, even when it can't hear Sam directly, and the herd works without internet over longer distances.
+
+**Safety and trust**
+- **End-to-end encryption:** encrypt relay positions with a key derived from the herd code, so even the relay operator sees nothing.
+- **Roll call:** the Bellwether taps once, every phone answers, and the headcount and missing names appear.
+- **"Baa!" ping:** make a lost phone play a loud sheep sound (even on silent) to be found, with consent given at join.
+- **SOS:** a long press sends "I need help" plus position to everyone.
+- **Pasture (geofence):** draw a circle on a map; get alerted when the herd leaves it or someone leaves it.
+
+**Making it pleasant**
+- **Smart presets:** Festival, Hike, Kids at the park, Ski day, each with its own stray distance and timing.
+- **Quiet hours / snooze** so a planned split doesn't buzz everyone.
+- **Apple Watch and Wear OS buzzes**, for when the phone is in a pocket or bag.
+- **Trail breadcrumbs:** a faint line showing where a lost member walked.
+- **Bellwether handoff:** pass the role to someone else with one tap.
+- **Phase 4 as planned:** open Apple/Google Maps navigation to a strayed member (now able to use live position when the relay is on).

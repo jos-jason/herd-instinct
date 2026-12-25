@@ -12,6 +12,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
 
 import 'member.dart';
+import 'power.dart';
+import 'relay.dart';
 
 /// Turns a herd code into a stable 128-bit service UUID so that only phones
 /// that typed the same code see each other.
@@ -58,6 +60,18 @@ class HerdService extends ChangeNotifier {
   bool _identifying = false;
   DateTime? _lastBellwetherBuzz;
 
+  // Power management
+  GpsMode gpsMode = GpsMode.sleepy;
+  DateTime _calmSince = DateTime.now();
+
+  // Optional internet relay for live positions
+  bool relayEnabled = false;
+  String relayUrl = '';
+  bool relayConnected = false;
+  RelayClient? _relay;
+  DateTime? _lastPublish;
+  Position? _lastPublished;
+
   /// Herd members heard recently, keyed by BLE address -> last heard + rssi.
   final Map<String, DateTime> _lastHeard = {};
   final Map<String, int> _rssi = {};
@@ -88,27 +102,47 @@ class HerdService extends ChangeNotifier {
   int get secondsSinceHerd =>
       lastHerdTime == null ? 0 : DateTime.now().difference(lastHerdTime!).inSeconds;
 
-  /// Bearing from me to where the herd was last heard, 0..360 from north.
+  /// Where to point a straying phone: the freshest live position of a herd mate
+  /// if the relay has one, otherwise the spot where the herd was last heard.
+  ({double lat, double lon})? get _herdTarget {
+    if (me != null) {
+      ({double lat, double lon})? best;
+      var bestDist = double.infinity;
+      for (final m in members.values) {
+        if (!m.hasLive()) continue;
+        final d = Geolocator.distanceBetween(me!.latitude, me!.longitude, m.liveLat!, m.liveLon!);
+        if (d < bestDist) {
+          bestDist = d;
+          best = (lat: m.liveLat!, lon: m.liveLon!);
+        }
+      }
+      if (best != null) return best;
+    }
+    final s = lastHerdSpot;
+    return s == null ? null : (lat: s.latitude, lon: s.longitude);
+  }
+
+  bool get pointingAtLiveHerd => members.values.any((m) => m.hasLive());
+
+  /// Bearing from me to the herd, 0..360 from north.
   double? get bearingToHerd {
-    if (me == null || lastHerdSpot == null) return null;
-    return Geolocator.bearingBetween(
-      me!.latitude, me!.longitude, lastHerdSpot!.latitude, lastHerdSpot!.longitude,
-    ) %
-        360;
+    final t = _herdTarget;
+    if (me == null || t == null) return null;
+    return Geolocator.bearingBetween(me!.latitude, me!.longitude, t.lat, t.lon) % 360;
   }
 
   double? get metresToHerd {
-    if (me == null || lastHerdSpot == null) return null;
-    return Geolocator.distanceBetween(
-      me!.latitude, me!.longitude, lastHerdSpot!.latitude, lastHerdSpot!.longitude,
-    );
+    final t = _herdTarget;
+    if (me == null || t == null) return null;
+    return Geolocator.distanceBetween(me!.latitude, me!.longitude, t.lat, t.lon);
   }
 
   /// Angle to draw the arrow, relative to the top of the phone, in radians.
   double? get arrowAngle {
     final b = bearingToHerd;
     if (b == null) return null;
-    final h = heading ?? 0;
+    final h = heading;
+    if (h == null) return null;
     return (b - h) * math.pi / 180;
   }
 
@@ -162,16 +196,8 @@ class HerdService extends ChangeNotifier {
       _discSub = _central.discovered.listen(_onDiscovered);
       await _central.startDiscovery(serviceUUIDs: [uuid]);
 
-      _posSub = Geolocator.getPositionStream(locationSettings: _locationSettings())
-          .listen((p) {
-        me = p;
-        notifyListeners();
-      });
-      _compassSub = FlutterCompass.events?.listen((e) {
-        heading = e.heading;
-        notifyListeners();
-      });
-      _tick = Timer.periodic(const Duration(seconds: 1), (_) => _evaluate());
+      _startPosition();
+      _restartTick();
       _scanRestart = Timer.periodic(const Duration(minutes: 5), (_) => _restartScan());
       _stateSub = _central.stateChanged.listen((e) {
         if (e.state == BluetoothLowEnergyState.poweredOn) {
@@ -181,6 +207,7 @@ class HerdService extends ChangeNotifier {
       });
       await prefs.setString('code', herdCode);
       await prefs.setBool('bell', isBellwether);
+      _startRelay();
       await prefs.setString('name', myName);
       status = HerdStatus.alone;
       notifyListeners();
@@ -192,13 +219,65 @@ class HerdService extends ChangeNotifier {
     }
   }
 
-  LocationSettings _locationSettings() {
+  void _startPosition() {
+    _posSub?.cancel();
+    _posSub = Geolocator.getPositionStream(locationSettings: _locationSettings(gpsMode)).listen((p) {
+      me = p;
+      _maybePublish();
+      notifyListeners();
+    });
+    _setCompass(PowerPolicy.compassWanted(gpsMode));
+  }
+
+  void _setCompass(bool on) {
+    if (on && _compassSub == null) {
+      _compassSub = FlutterCompass.events?.listen((e) {
+        heading = e.heading;
+        notifyListeners();
+      });
+    } else if (!on && _compassSub != null) {
+      _compassSub!.cancel();
+      _compassSub = null;
+      heading = null; // a stale heading would draw the arrow the wrong way
+    }
+  }
+
+  /// Checking once every few seconds is plenty while the herd is together, and lets the CPU idle.
+  void _restartTick() {
+    _tick?.cancel();
+    final secs = gpsMode == GpsMode.alert ? 1 : 4;
+    _tick = Timer.periodic(Duration(seconds: secs), (_) => _evaluate());
+  }
+
+  /// Chooses cheap or precise location depending on whether anyone is lost.
+  void _updateGpsMode() {
+    final fading = membersNearby == 0 && lastHerdTime != null && secondsSinceHerd >= 8;
+    final needsFast = status == HerdStatus.straying ||
+        fading ||
+        (isBellwether && membersMissing.isNotEmpty);
+    if (needsFast) _calmSince = DateTime.now();
+    final next = PowerPolicy.decide(
+      needsFast: needsFast,
+      current: gpsMode,
+      calmFor: DateTime.now().difference(_calmSince),
+    );
+    if (next != gpsMode) {
+      gpsMode = next;
+      _startPosition();
+      _restartTick();
+    }
+  }
+
+  LocationSettings _locationSettings(GpsMode mode) {
+    final accuracy = PowerPolicy.accuracy(mode);
+    final filter = PowerPolicy.distanceFilter(mode);
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
         // A foreground service keeps the app (and Bluetooth) alive with the screen off.
         return AndroidSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 3,
+          accuracy: accuracy,
+          distanceFilter: filter,
+          intervalDuration: PowerPolicy.androidInterval(mode),
           foregroundNotificationConfig: const ForegroundNotificationConfig(
             notificationTitle: 'Herd Instinct',
             notificationText: 'Keeping an eye on your herd',
@@ -209,17 +288,106 @@ class HerdService extends ChangeNotifier {
           ),
         );
       case TargetPlatform.iOS:
-        // Background location is what keeps iOS from suspending the app.
+        // Background location is what keeps iOS from suspending the app; low accuracy
+        // uses Wi-Fi/cell instead of the GPS chip, which is far cheaper.
         return AppleSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 3,
+          accuracy: accuracy,
+          distanceFilter: filter,
           activityType: ActivityType.fitness,
           pauseLocationUpdatesAutomatically: false,
           allowBackgroundLocationUpdates: true,
           showBackgroundLocationIndicator: true,
         );
       default:
-        return const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 3);
+        return LocationSettings(accuracy: accuracy, distanceFilter: filter);
+    }
+  }
+
+  // ---- Optional live relay -------------------------------------------------
+
+  Future<void> setRelay(bool enabled, String url) async {
+    relayEnabled = enabled;
+    relayUrl = url.trim();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('relayOn', enabled);
+    await prefs.setString('relayUrl', relayUrl);
+    _stopRelay();
+    if (enabled && validRelayUrl(relayUrl) && status != HerdStatus.idle && status != HerdStatus.error) {
+      _startRelay();
+    }
+    notifyListeners();
+  }
+
+  Future<void> loadRelayPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    relayEnabled = prefs.getBool('relayOn') ?? false;
+    relayUrl = prefs.getString('relayUrl') ?? '';
+    notifyListeners();
+  }
+
+  void _startRelay() {
+    if (!relayEnabled || !validRelayUrl(relayUrl)) return;
+    _relay = RelayClient(
+      url: relayUrl,
+      room: relayRoom(herdCode),
+      id: myId,
+      name: myName,
+      bellwether: isBellwether,
+      onPeer: _onRelayPeer,
+      onGone: (id) {
+        members[id]
+          ?..liveLat = null
+          ..liveLon = null;
+        notifyListeners();
+      },
+      onConnected: (c) {
+        relayConnected = c;
+        if (c) _lastPublish = null; // share my position straight away
+        notifyListeners();
+      },
+    )..start();
+  }
+
+  void _stopRelay() {
+    _relay?.stop();
+    _relay = null;
+    relayConnected = false;
+    for (final m in members.values) {
+      m
+        ..liveLat = null
+        ..liveLon = null;
+    }
+  }
+
+  void _onRelayPeer(PeerUpdate u) {
+    final m = members.putIfAbsent(
+      u.id,
+      () => Member(id: u.id, name: u.name, isBellwether: u.bellwether)
+        ..lastHeard = DateTime.fromMillisecondsSinceEpoch(0),
+    );
+    if (u.lat != null && u.lon != null) {
+      m
+        ..liveLat = u.lat
+        ..liveLon = u.lon
+        ..liveTime = u.time ?? DateTime.now();
+    }
+    notifyListeners();
+  }
+
+  void _maybePublish() {
+    final r = _relay;
+    final pos = me;
+    if (r == null || !r.connected || pos == null) return;
+    final now = DateTime.now();
+    final moved = _lastPublished == null
+        ? 1e9
+        : Geolocator.distanceBetween(
+            _lastPublished!.latitude, _lastPublished!.longitude, pos.latitude, pos.longitude);
+    final since = _lastPublish == null ? const Duration(days: 1) : now.difference(_lastPublish!);
+    if (PowerPolicy.shouldPublish(mode: gpsMode, sinceLast: since, movedMetres: moved)) {
+      r.sendPos(pos.latitude, pos.longitude, pos.accuracy);
+      _lastPublish = now;
+      _lastPublished = pos;
     }
   }
 
@@ -265,6 +433,7 @@ class HerdService extends ChangeNotifier {
     final member = id == null ? null : members[id];
     if (member != null) {
       member
+        ..bleSeen = true
         ..lastHeard = now
         ..rssi = e.rssi
         ..lastSpot = me ?? member.lastSpot;
@@ -293,11 +462,13 @@ class HerdService extends ChangeNotifier {
         final known = members[info.id];
         if (known == null) {
           members[info.id] = info
+            ..bleSeen = true
             ..lastHeard = DateTime.now()
             ..rssi = _rssi[addr] ?? 0
             ..lastSpot = me;
         } else {
           known
+            ..bleSeen = true
             ..lastHeard = DateTime.now()
             ..silenced = false
             ..lastSpot = me ?? known.lastSpot;
@@ -320,7 +491,7 @@ class HerdService extends ChangeNotifier {
 
   /// Members I have lost touch with (and not silenced).
   List<Member> get membersMissing => members.values
-      .where((m) => m.secondsSinceHeard >= strayAfterSeconds && !m.silenced)
+      .where((m) => m.bleSeen && m.secondsSinceHeard >= strayAfterSeconds && !m.silenced)
       .toList()
     ..sort((a, b) => b.secondsSinceHeard.compareTo(a.secondsSinceHeard));
 
@@ -329,22 +500,30 @@ class HerdService extends ChangeNotifier {
     notifyListeners();
   }
 
-  double? bearingToMember(Member m) {
+  ({double lat, double lon})? _memberTarget(Member m) {
+    if (m.hasLive()) return (lat: m.liveLat!, lon: m.liveLon!);
     final spot = m.lastSpot;
-    if (me == null || spot == null) return null;
-    return Geolocator.bearingBetween(me!.latitude, me!.longitude, spot.latitude, spot.longitude) % 360;
+    return spot == null ? null : (lat: spot.latitude, lon: spot.longitude);
+  }
+
+  double? bearingToMember(Member m) {
+    final t = _memberTarget(m);
+    if (me == null || t == null) return null;
+    return Geolocator.bearingBetween(me!.latitude, me!.longitude, t.lat, t.lon) % 360;
   }
 
   double? metresToMember(Member m) {
-    final spot = m.lastSpot;
-    if (me == null || spot == null) return null;
-    return Geolocator.distanceBetween(me!.latitude, me!.longitude, spot.latitude, spot.longitude);
+    final t = _memberTarget(m);
+    if (me == null || t == null) return null;
+    return Geolocator.distanceBetween(me!.latitude, me!.longitude, t.lat, t.lon);
   }
 
   double? arrowAngleFor(Member m) {
     final b = bearingToMember(m);
     if (b == null) return null;
-    return (b - (heading ?? 0)) * pi / 180;
+    final h = heading;
+    if (h == null) return null;
+    return (b - h) * pi / 180;
   }
 
   /// The Bellwether is told when someone drops out of range.
@@ -371,6 +550,7 @@ class HerdService extends ChangeNotifier {
 
   void _evaluate() {
     _checkMissingMembers();
+    _updateGpsMode();
     final near = membersNearby > 0;
     final before = status;
     if (near) {
@@ -405,6 +585,7 @@ class HerdService extends ChangeNotifier {
     // Give a one-phone tester something to chase: a pretend member who wandered north.
     if (members.isEmpty && me != null) {
       final ghost = Member(id: 'test', name: 'Test sheep', isBellwether: false)
+        ..bleSeen = true
         ..lastHeard = DateTime.now().subtract(const Duration(seconds: strayAfterSeconds + 20))
         ..lastSpot = Position(
           latitude: me!.latitude + 0.0004,
@@ -421,9 +602,10 @@ class HerdService extends ChangeNotifier {
   Future<void> _stopRadios() async {
     await _discSub?.cancel();
     await _posSub?.cancel();
-    await _compassSub?.cancel();
     _tick?.cancel();
     _scanRestart?.cancel();
+    _setCompass(false);
+    _stopRelay();
     await _stateSub?.cancel();
     try {
       await _central.stopDiscovery();

@@ -37,12 +37,14 @@ It leans on Bluetooth Low Energy, with only a little GPS, so it works without in
 - **Bellwether:** switch it on when joining. The Bellwether's phone buzzes and shows a purple banner with an arrow when a herd mate drops out of range
 - **Member list:** everyone sees herd mates by name, who is in range, and an arrow toward anyone who has dropped out (to where you last heard them)
 - **QR joining:** any member can tap the QR icon to show the herd's join code; newcomers tap "Scan a herd QR code" on the join screen. The QR holds only the herd code
+- **Optional live locations:** turn on "Live locations" and point the app at a relay server (see [`server/`](server/README.md)) so arrows follow where people are *now*. Off by default; Bluetooth keeps working with no internet
+- **Battery-aware:** cheap, low-accuracy location while the herd is together; GPS and compass only wake when someone is lost (see [`docs/battery-and-next.md`](docs/battery-and-next.md))
 - A "pretend I wandered off" test button, so you can see the buzz and arrow with one phone
 
 ## Known limits
 
 - **The arrow points to where you last heard the herd, not where they are now.** Bluetooth can't share
-  positions once you're out of range. Live positions need a small relay server (planned).
+  positions once you're out of range. Turn on Live locations with a relay server to fix this.
 - An iPhone in the background advertises in a way only other iPhones can see, so Android may miss a backgrounded iPhone.
 - Herd members are counted by Bluetooth address, which iOS rotates, so counts can be off by a little.
 - Names come from a quick Bluetooth connection to each new phone, which can be slow or fail on a busy herd; it retries.
@@ -56,6 +58,7 @@ It leans on Bluetooth Low Energy, with only a little GPS, so it works without in
 | 1 | Join a herd, buzz the strayer, arrow toward the herd | built (alpha) |
 | 2 | Background reliability, sheep icon | built (alpha, untested on devices) |
 | 3 | A "Bellwether" who leads the herd, a member list, a straying alert for the Bellwether | built (alpha, untested on devices) |
+| 3.5 | Optional live-location relay, QR joining, adaptive low-power GPS | built (alpha, untested on devices) |
 | 4 | Map navigation from the Bellwether to a strayed member, optional live-position relay | planned |
 
 ## Run it

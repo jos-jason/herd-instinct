@@ -19,7 +19,7 @@ class _HerdInstinctAppState extends State<HerdInstinctApp> {
   @override
   void initState() {
     super.initState();
-    service.rejoinIfSaved();
+    service.loadRelayPrefs().then((_) => service.rejoinIfSaved());
   }
 
   @override

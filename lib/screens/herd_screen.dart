@@ -6,6 +6,7 @@ import '../herd_service.dart';
 import '../member.dart';
 import '../theme.dart';
 import 'qr_screens.dart';
+import 'settings_sheet.dart';
 
 class HerdScreen extends StatelessWidget {
   const HerdScreen({super.key, required this.service});
@@ -40,6 +41,11 @@ class HerdScreen extends StatelessWidget {
                 ),
                 const Spacer(),
                 IconButton(
+                  tooltip: 'Live locations',
+                  onPressed: () => showLiveSettings(context, s),
+                  icon: Icon(Icons.public, color: fg),
+                ),
+                IconButton(
                   tooltip: 'Show join QR',
                   onPressed: () => showHerdQr(context, s.herdCode),
                   icon: Icon(Icons.qr_code_2, color: fg),
@@ -49,7 +55,9 @@ class HerdScreen extends StatelessWidget {
                   child: Text('Leave', style: TextStyle(color: fg)),
                 ),
               ]),
-              const SizedBox(height: 24),
+              const SizedBox(height: 14),
+              _LiveChip(service: s, fg: fg),
+              const SizedBox(height: 10),
               Text(
                 straying
                     ? 'You\'re straying'
@@ -98,7 +106,11 @@ class HerdScreen extends StatelessWidget {
     switch (s.status) {
       case HerdStatus.straying:
         final m = s.metresToHerd;
-        final far = m == null ? '' : ' · about ${m.round()} m from where you last had them';
+        final far = m == null
+            ? ''
+            : s.pointingAtLiveHerd
+                ? ' · herd about ${m.round()} m away (live)'
+                : ' · about ${m.round()} m from where you last had them';
         return 'No herd for ${s.secondsSinceHerd}s$far';
       case HerdStatus.together:
         final n = s.membersNearby;
@@ -106,6 +118,33 @@ class HerdScreen extends StatelessWidget {
       default:
         return 'Ask the others to join with the same code.';
     }
+  }
+}
+
+class _LiveChip extends StatelessWidget {
+  const _LiveChip({required this.service, required this.fg});
+  final HerdService service;
+  final Color fg;
+  @override
+  Widget build(BuildContext context) {
+    final on = service.relayEnabled;
+    final up = service.relayConnected;
+    final label = !on
+        ? 'Bluetooth only'
+        : up
+            ? 'Live locations on'
+            : 'Live offline · Bluetooth still working';
+    return Row(children: [
+      Container(
+        width: 9, height: 9,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: !on ? Colors.grey : up ? HerdColors.sky : HerdColors.thistle,
+        ),
+      ),
+      const SizedBox(width: 8),
+      Text(label, style: TextStyle(fontSize: 13, color: fg.withValues(alpha: 0.65))),
+    ]);
   }
 }
 
@@ -210,7 +249,7 @@ class _MemberTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final here = m.secondsSinceHeard <= HerdService.memberFreshSeconds;
     final gone = m.secondsSinceHeard >= HerdService.strayAfterSeconds;
-    final angle = gone ? service.arrowAngleFor(m) : null;
+    final angle = (gone || (!here && m.hasLive())) ? service.arrowAngleFor(m) : null;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
@@ -240,11 +279,17 @@ class _MemberTile extends StatelessWidget {
               ],
             ]),
             Text(
-              here
-                  ? 'In range'
-                  : gone
-                      ? 'Out of range for ${m.secondsSinceHeard}s'
-                      : 'Fading…',
+              [
+                here
+                    ? 'In range'
+                    : gone && m.bleSeen
+                        ? 'Out of range for ${m.secondsSinceHeard}s'
+                        : m.bleSeen
+                            ? 'Fading…'
+                            : 'Not in Bluetooth range',
+                if (m.hasLive() && !here && service.metresToMember(m) != null)
+                  'live, ${service.metresToMember(m)!.round()} m away',
+              ].join(' · '),
               style: const TextStyle(color: Colors.black54),
             ),
           ]),

@@ -42,6 +42,8 @@ dependencies:
   permission_handler: ^13.1.1
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.5.1
+  web_socket_channel: ^3.0.3
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:
