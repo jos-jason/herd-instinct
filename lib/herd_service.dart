@@ -194,6 +194,7 @@ class HerdService extends ChangeNotifier {
     isBellwether = bellwether;
     status = HerdStatus.starting;
     error = null;
+    advertiseError = null;
     notifyListeners();
     try {
       if (!await _central.authorize() || !await _peripheral.authorize()) {
