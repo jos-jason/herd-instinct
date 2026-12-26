@@ -15,7 +15,7 @@
 
 ## Download (Android alpha)
 
-**[Get the APK from Releases](https://github.com/jos-jason/herd-instinct/releases/latest)**: pick `herd-instinct-0.1.0-alpha-arm64.apk` for nearly any modern phone.
+**[Get the APK from Releases](https://github.com/jos-jason/herd-instinct/releases/tag/v0.1.0-alpha)**: pick `herd-instinct-0.1.0-alpha-arm64.apk` for nearly any modern phone.
 Install it on two or more phones, join the same herd code, and walk apart. It is debug-signed for sideloading (Play Protect may warn), needs Android 7.0+, and there is no iPhone build yet.
 
 ## How it works
