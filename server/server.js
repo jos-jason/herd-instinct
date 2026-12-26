@@ -9,6 +9,7 @@ const PORT = process.env.PORT || 8787;
 const MAX_ROOM = 50;
 const POS_TTL_MS = 10 * 60 * 1000;
 const MIN_POS_GAP_MS = 900; // per-client rate limit
+const MIN_CALL_GAP_MS = 400; // safety calls (SOS, Baa, roll call) are forwarded, never stored
 const SEALED = /^[A-Za-z0-9+/=]{20,700}$/;
 
 const rooms = new Map(); // room -> Map(id -> client)
@@ -30,6 +31,7 @@ wss.on('connection', (ws) => {
   let me = null;
   let room = null;
   let lastPosAt = 0;
+  let lastCallAt = 0;
 
   ws.on('message', (raw) => {
     let m;
@@ -48,6 +50,11 @@ wss.on('connection', (ws) => {
       room.set(me.id, me);
       send(ws, { t: 'peers', peers: [...room.values()].filter((c) => c !== me).map(view) });
       broadcast(room, me.id, { t: 'peer', ...view(me) });
+    } else if (m.t === 'call' && me) {
+      const now = Date.now();
+      if (now - lastCallAt < MIN_CALL_GAP_MS || !SEALED.test(m.ct || '')) return;
+      lastCallAt = now;
+      broadcast(room, me.id, { t: 'call', id: me.id, ct: m.ct });
     } else if (m.t === 'pos' && me) {
       const now = Date.now();
       if (now - lastPosAt < MIN_POS_GAP_MS) return;

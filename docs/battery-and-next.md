@@ -21,6 +21,7 @@ Precision wakes up only when it is needed, and goes back to sleep afterwards.
 | **BLE advertise interval** | default | | next: low-power advertising on Android |
 | **Android wake lock** | currently held by the location service | | next: measure with and without |
 | **Gossip reads** | one short connection to one neighbour every 45 s | every 15 s | built (cost unmeasured) |
+| **Safety calls** | gossip speeds up to every 15 s while a call is live, then relaxes | GPS goes precise while an SOS is active | built (cost unmeasured) |
 | **Network** | relay is off by default; one socket when on | | built |
 
 ## Next battery work (in order)
@@ -40,9 +41,7 @@ Precision wakes up only when it is needed, and goes back to sleep afterwards.
 
 **Safety and trust**
 - **End-to-end encryption (built, phase 6).** Next: stop trusting a typed code at all by putting a random key in the QR code.
-- **Roll call:** the Bellwether taps once, every phone answers, and the headcount and missing names appear.
-- **"Baa!" ping:** make a lost phone play a loud sheep sound (even on silent) to be found, with consent given at join.
-- **SOS:** a long press sends "I need help" plus position to everyone.
+- **Roll call, "Baa!" ping and SOS (built, phase 7).** Next: make Baa louder than the media volume (alarm stream on Android), and add a quiet "I'm OK" check-in.
 - **Pasture (geofence):** draw a circle on a map; get alerted when the herd leaves it or someone leaves it.
 
 **Making it pleasant**

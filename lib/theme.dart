@@ -10,16 +10,17 @@ class HerdColors {
 }
 
 ThemeData herdTheme() {
-  final base = ColorScheme.fromSeed(
-    seedColor: HerdColors.grass,
-    brightness: Brightness.light,
-  ).copyWith(
-    primary: HerdColors.ink,
-    onPrimary: HerdColors.paper,
-    secondary: HerdColors.grass,
-    surface: HerdColors.paper,
-    onSurface: HerdColors.ink,
-  );
+  final base =
+      ColorScheme.fromSeed(
+        seedColor: HerdColors.grass,
+        brightness: Brightness.light,
+      ).copyWith(
+        primary: HerdColors.ink,
+        onPrimary: HerdColors.paper,
+        secondary: HerdColors.grass,
+        surface: HerdColors.paper,
+        onSurface: HerdColors.ink,
+      );
   return ThemeData(
     useMaterial3: true,
     colorScheme: base,

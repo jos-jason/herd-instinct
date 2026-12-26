@@ -96,6 +96,32 @@ void main() {
         });
       }
 
+      for (final bell in [false, true]) {
+        testWidgets('safety states bell=$bell $tag', (t) async {
+          final s = herd(bell: bell)
+            ..sosActive = true
+            ..rollStartedAt = DateTime.now()
+            ..rollReceivedAt = DateTime.now()
+            ..rollFromName = longName;
+          s.members['a']!
+            ..sosAt = DateTime.now()
+            ..sosLat = 51.0
+            ..sosLon = 0.0;
+          s.members['c']!
+            ..sosAt = DateTime.now()
+            ..sosLat = 51.0
+            ..sosLon = 0.0;
+          await show(t, HerdScreen(service: s), size, scale);
+          noOverflow(t);
+        });
+      }
+
+      testWidgets('baa overlay $tag', (t) async {
+        final s = herd(bell: false)..baaFrom = longName;
+        await show(t, HerdScreen(service: s), size, scale);
+        noOverflow(t);
+      });
+
       testWidgets('qr + settings sheets $tag', (t) async {
         final s = herd();
         await show(t, Builder(builder: (c) => Scaffold(body: Column(children: [

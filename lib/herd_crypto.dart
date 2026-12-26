@@ -8,13 +8,18 @@ import 'package:crypto/crypto.dart' as hash;
 String normalizeCode(String code) =>
     code.toLowerCase().replaceAll(RegExp(r'[\s\-]'), '');
 
-const _codeAlphabet = 'abcdefghjkmnpqrstuvwxyz23456789'; // no look-alikes: i l o 0 1
+const _codeAlphabet =
+    'abcdefghjkmnpqrstuvwxyz23456789'; // no look-alikes: i l o 0 1
 
 /// A random code that is safe to use with live locations (about 59 bits).
 String generateHerdCode([Random? rng]) {
   final r = rng ?? Random.secure();
-  final chars = List.generate(12, (_) => _codeAlphabet[r.nextInt(_codeAlphabet.length)]);
-  return '${chars.sublist(0, 4).join()}-${chars.sublist(4, 8).join()}-${chars.sublist(8).join()}'.toUpperCase();
+  final chars = List.generate(
+    12,
+    (_) => _codeAlphabet[r.nextInt(_codeAlphabet.length)],
+  );
+  return '${chars.sublist(0, 4).join()}-${chars.sublist(4, 8).join()}-${chars.sublist(8).join()}'
+      .toUpperCase();
 }
 
 /// Rough check used only to warn people. Short or all-letter codes are guessable.
@@ -38,12 +43,15 @@ class HerdCrypto {
   static final _aes = AesGcm.with256bits();
 
   static Future<HerdCrypto> derive(String code) async {
-    final pbkdf2 = Pbkdf2(macAlgorithm: Hmac.sha256(), iterations: _iterations, bits: 512);
+    final pbkdf2 = Pbkdf2(
+      macAlgorithm: Hmac.sha256(),
+      iterations: _iterations,
+      bits: 512,
+    );
     final out = await (await pbkdf2.deriveKeyFromPassword(
       password: normalizeCode(code),
       nonce: utf8.encode('herd-instinct-e2e-v1'),
-    ))
-        .extractBytes();
+    )).extractBytes();
     final key = SecretKey(out.sublist(0, 32));
     final room = hash.sha256.convert(out.sublist(32)).toString();
     return HerdCrypto._(key, room);
@@ -51,14 +59,21 @@ class HerdCrypto {
 
   /// JSON -> base64(nonce + ciphertext + tag).
   Future<String> seal(Map<String, dynamic> message) async {
-    final box = await _aes.encrypt(utf8.encode(jsonEncode(message)), secretKey: _key);
+    final box = await _aes.encrypt(
+      utf8.encode(jsonEncode(message)),
+      secretKey: _key,
+    );
     return base64Encode(box.concatenation());
   }
 
   /// Returns null if the blob is damaged, forged, or from another herd.
   Future<Map<String, dynamic>?> open(String sealed) async {
     try {
-      final box = SecretBox.fromConcatenation(base64Decode(sealed), nonceLength: 12, macLength: 16);
+      final box = SecretBox.fromConcatenation(
+        base64Decode(sealed),
+        nonceLength: 12,
+        macLength: 16,
+      );
       final clear = await _aes.decrypt(box, secretKey: _key);
       return jsonDecode(utf8.decode(clear)) as Map<String, dynamic>;
     } catch (_) {

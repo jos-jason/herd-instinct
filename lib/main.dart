@@ -31,9 +31,12 @@ class _HerdInstinctAppState extends State<HerdInstinctApp> {
       home: ListenableBuilder(
         listenable: service,
         builder: (context, _) {
-          final inHerd = service.status != HerdStatus.idle &&
+          final inHerd =
+              service.status != HerdStatus.idle &&
               service.status != HerdStatus.error;
-          return inHerd ? HerdScreen(service: service) : JoinScreen(service: service);
+          return inHerd
+              ? HerdScreen(service: service)
+              : JoinScreen(service: service);
         },
       ),
     );

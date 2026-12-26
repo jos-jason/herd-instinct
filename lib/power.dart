@@ -40,8 +40,10 @@ class PowerPolicy {
     required double movedMetres,
   }) {
     if (mode == GpsMode.alert) {
-      return (sinceLast.inSeconds >= 5 && movedMetres >= 5) || sinceLast.inSeconds >= 20;
+      return (sinceLast.inSeconds >= 5 && movedMetres >= 5) ||
+          sinceLast.inSeconds >= 20;
     }
-    return (sinceLast.inSeconds >= 60 && movedMetres >= 25) || sinceLast.inMinutes >= 5;
+    return (sinceLast.inSeconds >= 60 && movedMetres >= 25) ||
+        sinceLast.inMinutes >= 5;
   }
 }

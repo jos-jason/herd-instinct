@@ -21,6 +21,22 @@ class HerdScreen extends StatelessWidget {
     final bg = straying ? HerdColors.ink : HerdColors.paper;
     final fg = straying ? HerdColors.paper : HerdColors.ink;
 
+    return Stack(
+      children: [
+        _body(context, s, straying, alone, bg, fg),
+        if (s.baaFrom != null) _BaaOverlay(service: s),
+      ],
+    );
+  }
+
+  Widget _body(
+    BuildContext context,
+    HerdService s,
+    bool straying,
+    bool alone,
+    Color bg,
+    Color fg,
+  ) {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 400),
       color: bg,
@@ -60,6 +76,30 @@ class HerdScreen extends StatelessWidget {
                           color: fg.withValues(alpha: 0.65),
                         ),
                       ),
+                      if (s.sosActive) ...[
+                        const SizedBox(height: 14),
+                        _OwnSosNote(service: s),
+                      ],
+                      for (final m in s.membersInDistress) ...[
+                        const SizedBox(height: 14),
+                        _DistressBanner(service: s, m: m),
+                      ],
+                      if (s.isBellwether && s.rollStartedAt != null) ...[
+                        const SizedBox(height: 14),
+                        _RollCallCard(service: s),
+                      ],
+                      if (!s.isBellwether &&
+                          s.rollReceivedAt != null &&
+                          DateTime.now()
+                                  .difference(s.rollReceivedAt!)
+                                  .inSeconds <
+                              90) ...[
+                        const SizedBox(height: 14),
+                        Text(
+                          'Roll call from ${s.rollFromName}: you\'re counted \u2713',
+                          style: TextStyle(color: fg.withValues(alpha: 0.7)),
+                        ),
+                      ],
                       if (s.isBellwether && s.membersMissing.isNotEmpty) ...[
                         const SizedBox(height: 14),
                         _MissingBanner(service: s),
@@ -97,6 +137,8 @@ class HerdScreen extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(height: 8),
+              _SafetyBar(service: s, fg: fg),
             ],
           ),
         ),
@@ -462,6 +504,21 @@ class _MemberTile extends StatelessWidget {
                 color: HerdColors.ink,
               ),
             ),
+          if (service.isBellwether)
+            IconButton(
+              tooltip: 'Baa! Ring ${m.name}\'s phone',
+              onPressed: () {
+                service.sendBaa(m);
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Baa sent to ${m.name}. It reaches them through the internet relay or phones near them.',
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.volume_up),
+            ),
           if (service.isBellwether && known)
             IconButton(
               tooltip: 'Navigate to ${m.name}',
@@ -565,6 +622,283 @@ class _MissingBanner extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+const _sosRed = Color(0xFFB3261E);
+
+/// SOS needs a deliberate hold so it can't be sent by accident; roll call is Bellwether-only.
+class _SafetyBar extends StatelessWidget {
+  const _SafetyBar({required this.service, required this.fg});
+  final HerdService service;
+  final Color fg;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = service;
+    final on = s.sosActive;
+    return Row(
+      children: [
+        Expanded(
+          child: Material(
+            color: on ? _sosRed : Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: const BorderSide(color: _sosRed, width: 2),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onLongPress: on ? s.cancelSos : s.startSos,
+              onTap: () => ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                SnackBar(
+                  content: Text(
+                    on
+                        ? 'Hold to cancel your SOS.'
+                        : 'Hold the button to send an SOS to your herd.',
+                  ),
+                ),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    child: Text(
+                      on ? 'SOS on \u00b7 hold to cancel' : 'Hold for SOS',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: on
+                            ? Colors.white
+                            : (fg == HerdColors.paper
+                                  ? const Color(0xFFFFB4AB)
+                                  : _sosRed),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (s.isBellwether) ...[
+          const SizedBox(width: 10),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: s.startRollCall,
+              icon: const Icon(Icons.checklist, size: 18),
+              label: const Text('Roll call', textAlign: TextAlign.center),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: fg,
+                side: BorderSide(color: fg.withValues(alpha: 0.4)),
+                minimumSize: const Size(0, 48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _OwnSosNote extends StatelessWidget {
+  const _OwnSosNote({required this.service});
+  final HerdService service;
+  @override
+  Widget build(BuildContext context) {
+    final how = service.relayConnected
+        ? 'over Bluetooth and the internet relay'
+        : 'over Bluetooth to phones near you';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _sosRed.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Text(
+        'SOS is on. Your herd is being told where you are $how, refreshed every 30 seconds. '
+        'This does not call emergency services. If it is an emergency, call them.',
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+class _DistressBanner extends StatelessWidget {
+  const _DistressBanner({required this.service, required this.m});
+  final HerdService service;
+  final Member m;
+  @override
+  Widget build(BuildContext context) {
+    final ago = DateTime.now().difference(m.sosAt!).inSeconds;
+    final metres = service.metresToMember(m);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _sosRed,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${m.name} needs help',
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+          Text(
+            'SOS ${ago}s ago${metres == null ? '' : ' \u00b7 about ${metres.round()} m away'}',
+            style: const TextStyle(color: Colors.white),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.icon(
+              onPressed: () => navigateTo(
+                context,
+                label: m.name,
+                target: service.navTargetFor(m),
+                secondsSinceHeard: ago,
+              ),
+              icon: const Icon(Icons.directions_walk, size: 18),
+              label: const Text('Navigate'),
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: _sosRed,
+                minimumSize: const Size(0, 40),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RollCallCard extends StatelessWidget {
+  const _RollCallCard({required this.service});
+  final HerdService service;
+  @override
+  Widget build(BuildContext context) {
+    final r = service.rollResult;
+    final total = r.here.length + r.missing.length;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: HerdColors.grass.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Roll call: ${r.here.length} of $total here',
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: HerdColors.ink,
+            ),
+          ),
+          if (r.missing.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            const Text(
+              'Not heard from yet:',
+              style: TextStyle(color: HerdColors.ink),
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final m in r.missing)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: HerdColors.thistle.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      m.name,
+                      style: const TextStyle(
+                        color: HerdColors.ink,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: service.closeRollCall,
+              style: TextButton.styleFrom(foregroundColor: HerdColors.ink),
+              child: const Text('Close'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BaaOverlay extends StatelessWidget {
+  const _BaaOverlay({required this.service});
+  final HerdService service;
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: Container(
+        color: HerdColors.ink,
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Baa!',
+                    style: TextStyle(
+                      fontSize: 72,
+                      fontWeight: FontWeight.w800,
+                      color: HerdColors.grass,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${service.baaFrom} is looking for you',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 22, color: Colors.white),
+                  ),
+                  const SizedBox(height: 28),
+                  FilledButton(
+                    onPressed: service.stopBaa,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: HerdColors.grass,
+                      foregroundColor: HerdColors.ink,
+                    ),
+                    child: const Text('I\'m here'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

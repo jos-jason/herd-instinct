@@ -26,7 +26,9 @@ class Member {
   double? liveLat, liveLon;
   DateTime? liveTime;
   bool hasLive([int maxAgeSeconds = 90]) =>
-      liveLat != null && liveTime != null && DateTime.now().difference(liveTime!).inSeconds <= maxAgeSeconds;
+      liveLat != null &&
+      liveTime != null &&
+      DateTime.now().difference(liveTime!).inSeconds <= maxAgeSeconds;
 
   /// Second-hand news: another phone saw them (maybe via a third) at this time and place.
   DateTime? gossipTime;
@@ -37,7 +39,9 @@ class Member {
   /// Take a sighting from a neighbour if it is newer than what I already know.
   bool absorb(Sighting s, {required String via, DateTime? now}) {
     if (s.hops + 1 > Gossip.maxHops) return false;
-    final seen = (now ?? DateTime.now()).subtract(Duration(seconds: s.ageSeconds));
+    final seen = (now ?? DateTime.now()).subtract(
+      Duration(seconds: s.ageSeconds),
+    );
     if (gossipTime != null && !seen.isAfter(gossipTime!)) return false;
     gossipTime = seen;
     gossipLat = s.lat;
@@ -48,7 +52,8 @@ class Member {
   }
 
   bool hasGossip([int maxAgeSeconds = 120]) =>
-      gossipTime != null && DateTime.now().difference(gossipTime!).inSeconds <= maxAgeSeconds;
+      gossipTime != null &&
+      DateTime.now().difference(gossipTime!).inSeconds <= maxAgeSeconds;
 
   bool get everSeen => bleSeen || gossipTime != null;
 
@@ -60,6 +65,12 @@ class Member {
     return DateTime.now().difference(best).inSeconds;
   }
 
+  /// This member has sent an SOS (refreshed every 30 s while it is active).
+  DateTime? sosAt;
+  double? sosLat, sosLon;
+  bool get inDistress =>
+      sosAt != null && DateTime.now().difference(sosAt!).inMinutes < 15;
+
   bool silenced = false;
   bool wasMissing = false;
 
@@ -67,8 +78,15 @@ class Member {
 }
 
 /// What each phone shares with herd mates (read over a Bluetooth connection).
-Uint8List encodeMemberInfo({required String id, required String name, required bool bellwether}) =>
-    Uint8List.fromList(utf8.encode(jsonEncode({'v': 1, 'i': id, 'n': name, 'b': bellwether ? 1 : 0})));
+Uint8List encodeMemberInfo({
+  required String id,
+  required String name,
+  required bool bellwether,
+}) => Uint8List.fromList(
+  utf8.encode(
+    jsonEncode({'v': 1, 'i': id, 'n': name, 'b': bellwether ? 1 : 0}),
+  ),
+);
 
 Member? decodeMemberInfo(List<int> bytes) {
   try {

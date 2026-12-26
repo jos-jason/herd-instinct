@@ -29,6 +29,8 @@ Android blocks plain `ws://` to remote hosts, so use `wss://` outside local test
 | phone → server | `{"t":"pos","ct":"<sealed {lat,lon,acc,ts}>"}` |
 | server → phone | `{"t":"peers","peers":[{id,info,pos}]}` when you join |
 | server → phone | `{"t":"peer",id,info,pos}` when someone joins or moves |
+| phone → server | `{"t":"call","ct":"<sealed safety call>"}` (SOS, Baa, roll call; 1 per 0.4 s) |
+| server → phone | `{"t":"call","id":"<sender conn>","ct":"..."}` forwarded to everyone else in the room, never stored |
 | server → phone | `{"t":"gone","id":"..."}` when someone leaves |
 
 Sealed = base64(nonce 12 B + ciphertext + tag 16 B). Phones drop positions older than 10 minutes or more than

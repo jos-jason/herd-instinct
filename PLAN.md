@@ -48,3 +48,14 @@ client talking to the real server. Limit: a guessable code is guessable; the joi
 a generator. Idea: QR carries a random key so no typed code is needed.
 Next (phase 7 proposal): safety calls (SOS, "Baa!" ping, roll call). They need phone-to-phone commands,
 carried over the relay when on and gossip when off.
+
+Step 7 (built, untested on devices): safety calls. A Call is {kind, from, name, nonce, optional target, position}.
+Kinds: sos (re-sent every 30 s while on), sos_off, baa (Bellwether -> one member), roll (Bellwether -> all),
+here (reply, carries position). Delivery: sealed over the relay when on; otherwise carried in the gossip
+message (up to 4 calls, 3 hops, 2 minutes), with each phone bridging between the two channels. Each call is
+handled once (sender + nonce), stale ones are dropped, relay payloads carry a timestamp to stop replays.
+Gossip speeds up to 15 s while a call is live. Baa plays a synthesized bleat (assets/sound/baa.wav) on loop up
+to 30 s with vibration; members can opt out. SOS also forces precise GPS while on.
+Limits: Bluetooth delivery is hop-by-hop at 15-45 s per hop and needs phones in range of each other; a call can be
+forged by anyone who knows the herd code (same trust as joining); Baa plays at media volume; the bleat sound has
+not been listened to on a phone. SOS tells the herd only. It does not contact emergency services.

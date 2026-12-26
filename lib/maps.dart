@@ -9,7 +9,9 @@ class MapLinks {
     apple = Uri.parse('https://maps.apple.com/?daddr=$ll&q=$q&dirflg=w');
     googleApp = Uri.parse('comgooglemaps://?daddr=$ll&directionsmode=walking');
     androidNav = Uri.parse('google.navigation:q=$ll&mode=w');
-    web = Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$ll&travelmode=walking');
+    web = Uri.parse(
+      'https://www.google.com/maps/dir/?api=1&destination=$ll&travelmode=walking',
+    );
   }
   late final Uri apple, googleApp, androidNav, web;
 }
@@ -17,7 +19,12 @@ class MapLinks {
 enum MapApp { apple, google }
 
 /// Opens walking directions. Returns false if nothing could open them.
-Future<bool> openDirections(double lat, double lon, String label, {MapApp? app}) async {
+Future<bool> openDirections(
+  double lat,
+  double lon,
+  String label, {
+  MapApp? app,
+}) async {
   final links = MapLinks(lat, lon, label);
   Future<bool> go(Uri u) async {
     try {
@@ -32,7 +39,10 @@ Future<bool> openDirections(double lat, double lon, String label, {MapApp? app})
     if (await go(links.apple)) return true;
     return go(links.web);
   }
-  if (defaultTargetPlatform == TargetPlatform.android && await go(links.androidNav)) return true;
+  if (defaultTargetPlatform == TargetPlatform.android &&
+      await go(links.androidNav)) {
+    return true;
+  }
   return go(links.web);
 }
 
