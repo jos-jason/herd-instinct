@@ -247,14 +247,10 @@ class HerdService extends ChangeNotifier {
       _readReqSub = _peripheral.characteristicReadRequested.listen(
         _onReadRequested,
       );
-      await _peripheral.startAdvertising(
-        Advertisement(
-          name: myName.isEmpty ? null : myName,
-          serviceUUIDs: [uuid],
-        ),
-      );
+      // Scan first: looking for the herd must never wait on advertising.
       _discSub = _central.discovered.listen(_onDiscovered);
       await _central.startDiscovery(serviceUUIDs: [uuid]);
+      await _advertise(uuid);
 
       _startPosition();
       _restartTick();
@@ -501,14 +497,26 @@ class HerdService extends ChangeNotifier {
   Future<void> _restartAdvertising() async {
     try {
       await _peripheral.stopAdvertising();
-      await _peripheral.startAdvertising(
-        Advertisement(
-          name: myName.isEmpty ? null : myName,
-          serviceUUIDs: [_uuid!],
-        ),
-      );
+      await _advertise(_uuid!);
     } catch (_) {}
   }
+
+  /// Advertises only the herd's service id. No device name: on Android the plugin
+  /// renames the phone's Bluetooth adapter to advertise a name and then waits for a
+  /// "name changed" signal that never comes when the name is already the same, which
+  /// hung joining. Names travel over the GATT info characteristic instead.
+  Future<void> _advertise(UUID uuid) async {
+    try {
+      await _peripheral
+          .startAdvertising(Advertisement(serviceUUIDs: [uuid]))
+          .timeout(const Duration(seconds: 8));
+    } catch (e) {
+      advertiseError = 'Others may not see this phone yet ($e)';
+    }
+  }
+
+  /// Set when this phone could not advertise (it can still look for others).
+  String? advertiseError;
 
   /// Rejoin the last herd after the app was closed or the phone restarted.
   Future<void> rejoinIfSaved() async {
