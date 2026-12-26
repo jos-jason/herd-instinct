@@ -13,6 +13,11 @@
 > but it has **not yet been tested on real phones**, and the iOS build hasn't been compiled.
 > Expect rough edges, and don't rely on it for anyone's safety, especially children or anyone vulnerable.
 
+## Download (Android alpha)
+
+**[Get the APK from Releases](https://github.com/jos-jason/herd-instinct/releases/latest)**: pick `herd-instinct-0.1.0-alpha-arm64.apk` for nearly any modern phone.
+Install it on two or more phones, join the same herd code, and walk apart. It is debug-signed for sideloading (Play Protect may warn), needs Android 7.0+, and there is no iPhone build yet.
+
 ## How it works
 
 Herd Instinct is a small cross-platform app that lets people who have it voluntarily **join a herd**.
