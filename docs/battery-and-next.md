@@ -42,11 +42,10 @@ Precision wakes up only when it is needed, and goes back to sleep afterwards.
 **Safety and trust**
 - **End-to-end encryption (built, phase 6).** Next: stop trusting a typed code at all by putting a random key in the QR code.
 - **Roll call, "Baa!" ping and SOS (built, phase 7).** Next: make Baa louder than the media volume (alarm stream on Android), and add a quiet "I'm OK" check-in.
-- **Pasture (geofence):** draw a circle on a map; get alerted when the herd leaves it or someone leaves it.
+- **Pasture (built, phase 8, local only).** Next: share it with the herd, and alert the Bellwether when a member's known position leaves it.
 
 **Making it pleasant**
-- **Smart presets:** Festival, Hike, Kids at the park, Ski day, each with its own stray distance and timing.
-- **Quiet hours / snooze** so a planned split doesn't buzz everyone.
+- **Smart presets and quiet time (built, phase 8).** Next: share the preset across the herd so everyone uses the Bellwether's.
 - **Apple Watch and Wear OS buzzes**, for when the phone is in a pocket or bag.
 - **Trail breadcrumbs:** a faint line showing where a lost member walked.
 - **Bellwether handoff:** pass the role to someone else with one tap.

@@ -10,7 +10,10 @@ void main() {
   mapTests();
   test('same herd code gives same UUID, different codes differ', () {
     expect(herdUuid('Meadow').toString(), herdUuid(' meadow ').toString());
-    expect(herdUuid('meadow').toString(), isNot(herdUuid('pasture').toString()));
+    expect(
+      herdUuid('meadow').toString(),
+      isNot(herdUuid('pasture').toString()),
+    );
   });
 }
 
@@ -47,7 +50,10 @@ void mapTests() {
     expect(l.apple.toString(), contains('daddr=51.500700,-0.124600'));
     expect(l.apple.toString(), contains('dirflg=w'));
     expect(l.apple.toString(), contains('Maya%20%26%20Co'));
-    expect(l.androidNav.toString(), 'google.navigation:q=51.500700,-0.124600&mode=w');
+    expect(
+      l.androidNav.toString(),
+      'google.navigation:q=51.500700,-0.124600&mode=w',
+    );
     expect(l.web.toString(), contains('travelmode=walking'));
     expect(l.googleApp.toString(), contains('directionsmode=walking'));
   });

@@ -11,12 +11,15 @@ void main() {
     other = await HerdCrypto.derive('pasture-9');
   });
 
-  test('same code (however typed) opens what it sealed; room is stable', () async {
-    final sealed = await meadow.seal({'lat': 51.5, 'lon': -0.1});
-    expect((await same.open(sealed))!['lat'], 51.5);
-    expect(meadow.room, same.room);
-    expect(meadow.room.length, 64);
-  });
+  test(
+    'same code (however typed) opens what it sealed; room is stable',
+    () async {
+      final sealed = await meadow.seal({'lat': 51.5, 'lon': -0.1});
+      expect((await same.open(sealed))!['lat'], 51.5);
+      expect(meadow.room, same.room);
+      expect(meadow.room.length, 64);
+    },
+  );
 
   test('another herd cannot read it and has another room', () async {
     final sealed = await meadow.seal({'lat': 1.0});

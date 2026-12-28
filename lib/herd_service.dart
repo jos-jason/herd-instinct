@@ -17,6 +17,7 @@ import 'calls.dart';
 import 'gossip.dart';
 import 'herd_crypto.dart';
 import 'member.dart';
+import 'outing.dart';
 import 'power.dart';
 import 'relay.dart';
 
@@ -45,8 +46,93 @@ final UUID _gossipUuid = UUID.fromString(
 );
 
 class HerdService extends ChangeNotifier {
-  /// Seconds with no herd member heard before a member counts as straying.
+  /// Default seconds with no herd member heard before a member counts as straying.
   static const int strayAfterSeconds = 25;
+
+  // ---- Outing: preset, snooze, pasture ------------------------------------------
+  OutingPreset preset = outingPresets.first;
+  int get strayAfter => preset.strayAfter;
+
+  /// Quiet until this time: no stray or missing-member buzzing (SOS and calls still work).
+  DateTime? snoozedUntil;
+  bool get snoozed =>
+      snoozedUntil != null && DateTime.now().isBefore(snoozedUntil!);
+
+  Pasture? pasture;
+  bool _wasOutside = false;
+  bool get outsidePasture {
+    final p = pasture;
+    final m = me;
+    return p != null && m != null && !p.contains(m.latitude, m.longitude);
+  }
+
+  double? get metresFromPastureCentre {
+    final p = pasture;
+    final m = me;
+    return p == null || m == null
+        ? null
+        : p.distanceTo(m.latitude, m.longitude);
+  }
+
+  Future<void> _loadOuting(SharedPreferences prefs) async {
+    preset = presetById(prefs.getString('preset'));
+    final la = prefs.getDouble('pastureLat');
+    final lo = prefs.getDouble('pastureLon');
+    final r = prefs.getDouble('pastureR');
+    pasture = la == null || lo == null || r == null ? null : Pasture(la, lo, r);
+  }
+
+  Future<void> setPreset(OutingPreset p) async {
+    preset = p;
+    (await SharedPreferences.getInstance()).setString('preset', p.id);
+    notifyListeners();
+  }
+
+  void snooze(int minutes) {
+    snoozedUntil = DateTime.now().add(Duration(minutes: minutes));
+    notifyListeners();
+  }
+
+  void endSnooze() {
+    snoozedUntil = null;
+    notifyListeners();
+  }
+
+  /// Draw the pasture around where I am standing now.
+  Future<bool> setPastureHere(double radius) async {
+    final m = me;
+    if (m == null) return false;
+    pasture = Pasture(m.latitude, m.longitude, radius);
+    _wasOutside = false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('pastureLat', m.latitude);
+    await prefs.setDouble('pastureLon', m.longitude);
+    await prefs.setDouble('pastureR', radius);
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> clearPasture() async {
+    pasture = null;
+    _wasOutside = false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('pastureLat');
+    await prefs.remove('pastureLon');
+    await prefs.remove('pastureR');
+    notifyListeners();
+  }
+
+  /// Buzz once when I step outside the pasture; again only after I come back and leave.
+  void _checkPasture() {
+    final out = outsidePasture;
+    if (out && !_wasOutside && !snoozed) {
+      _buzz([0, 500, 200, 500]);
+    }
+    _wasOutside = out;
+  }
+
+  @visibleForTesting
+  void debugCheckPasture() => _checkPasture();
   static const int memberFreshSeconds = 12;
   static const int rebuzzSeconds = 10;
   static const int bellwetherRebuzzSeconds = 30;
@@ -218,6 +304,7 @@ class HerdService extends ChangeNotifier {
       final uuid = herdUuid(herdCode);
       _uuid = uuid;
       final prefs = await SharedPreferences.getInstance();
+      await _loadOuting(prefs);
       myId = prefs.getString('id') ?? _newId();
       await prefs.setString('id', myId);
       await _peripheral.removeAllServices();
@@ -288,11 +375,14 @@ class HerdService extends ChangeNotifier {
     _posSub =
         Geolocator.getPositionStream(
           locationSettings: _locationSettings(gpsMode),
-        ).listen((p) {
-          me = p;
-          _maybePublish();
-          notifyListeners();
-        }, onError: (_) {}); // e.g. location switched off: keep running on Bluetooth
+        ).listen(
+          (p) {
+            me = p;
+            _maybePublish();
+            notifyListeners();
+          },
+          onError: (_) {},
+        ); // e.g. location switched off: keep running on Bluetooth
     _setCompass(PowerPolicy.compassWanted(gpsMode));
   }
 
@@ -784,7 +874,8 @@ class HerdService extends ChangeNotifier {
 
   /// Lets tests feed a call in as if it had arrived.
   @visibleForTesting
-  void debugReceiveCall(Call c, {bool viaRelay = false}) => _onCall(c, viaRelay: viaRelay);
+  void debugReceiveCall(Call c, {bool viaRelay = false}) =>
+      _onCall(c, viaRelay: viaRelay);
 
   Future<void> _startBaa(Call c) async {
     baaFrom = c.fromName;
@@ -944,9 +1035,7 @@ class HerdService extends ChangeNotifier {
       members.values
           .where(
             (m) =>
-                m.everSeen &&
-                m.secondsSinceSeen >= strayAfterSeconds &&
-                !m.silenced,
+                m.everSeen && m.secondsSinceSeen >= strayAfter && !m.silenced,
           )
           .toList()
         ..sort((a, b) => b.secondsSinceSeen.compareTo(a.secondsSinceSeen));
@@ -1034,7 +1123,7 @@ class HerdService extends ChangeNotifier {
         _lastBellwetherBuzz == null ||
         now.difference(_lastBellwetherBuzz!).inSeconds >=
             bellwetherRebuzzSeconds;
-    if (newlyMissing || due) {
+    if ((newlyMissing || due) && !snoozed) {
       _lastBellwetherBuzz = now;
       Vibration.hasVibrator().then((has) {
         if (has) Vibration.vibrate(pattern: [0, 250, 120, 250, 120, 250]);
@@ -1044,6 +1133,7 @@ class HerdService extends ChangeNotifier {
 
   void _evaluate() {
     _checkMissingMembers();
+    _checkPasture();
     _updateGpsMode();
     final near = membersNearby > 0;
     final before = status;
@@ -1054,7 +1144,7 @@ class HerdService extends ChangeNotifier {
     } else if (lastHerdTime == null) {
       status =
           HerdStatus.alone; // never met the herd yet; nothing to stray from
-    } else if (secondsSinceHerd >= strayAfterSeconds) {
+    } else if (secondsSinceHerd >= strayAfter) {
       status = HerdStatus.straying;
       _buzzIfDue();
     } else {
@@ -1066,6 +1156,7 @@ class HerdService extends ChangeNotifier {
   }
 
   Future<void> _buzzIfDue() async {
+    if (snoozed) return;
     final now = DateTime.now();
     if (_lastBuzz != null &&
         now.difference(_lastBuzz!).inSeconds < rebuzzSeconds) {
@@ -1079,9 +1170,7 @@ class HerdService extends ChangeNotifier {
 
   /// For testing the buzz and arrow without a second phone.
   void debugForceStray() {
-    lastHerdTime = DateTime.now().subtract(
-      const Duration(seconds: strayAfterSeconds + 1),
-    );
+    lastHerdTime = DateTime.now().subtract(Duration(seconds: strayAfter + 1));
     _lastHeard.clear();
     lastHerdSpot ??= me;
     // Give a one-phone tester something to chase: a pretend member who wandered north.
@@ -1089,7 +1178,7 @@ class HerdService extends ChangeNotifier {
       final ghost = Member(id: 'test', name: 'Test sheep', isBellwether: false)
         ..bleSeen = true
         ..lastHeard = DateTime.now().subtract(
-          const Duration(seconds: strayAfterSeconds + 20),
+          Duration(seconds: strayAfter + 20),
         )
         ..lastSpot = Position(
           latitude: me!.latitude + 0.0004,
@@ -1133,6 +1222,7 @@ class HerdService extends ChangeNotifier {
     _lastHeard.clear();
     _rssi.clear();
     members.clear();
+    snoozedUntil = null;
     baaFrom = null;
     rollStartedAt = null;
     rollReplies.clear();

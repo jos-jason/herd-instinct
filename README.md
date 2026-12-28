@@ -47,6 +47,7 @@ It leans on Bluetooth Low Energy, with only a little GPS, so it works without in
 - **Map navigation:** the Bellwether can tap Navigate on a missing member (banner or list) for walking directions in Apple Maps or Google Maps. A straying phone gets "Walking directions" back to the herd. With live locations on, it routes to where they are now; otherwise to where they were last heard, and says so
 - **Gossip between phones:** phones quietly tell each other "I saw Sam 12 s ago, about here", up to 3 hops. A herd can be longer than one phone's Bluetooth range, a member someone else can still see doesn't trigger a false "wandered off", and arrows can point to where a neighbour last saw them, with no internet
 - **Safety calls:** hold **SOS** to tell the whole herd where you are (refreshed every 30 s, with Navigate for everyone else); the Bellwether can ring a member's phone with a loud **Baa!** (members can opt out on the join screen) and run a **roll call** that shows who has checked in. Calls travel over the internet relay when it is on and hop phone to phone over Bluetooth when it isn't. **SOS does not call emergency services.**
+- **Outing:** pick a preset that sets how long a missing signal is believed (15 s for kids at the park up to 90 s for a ski day), switch on quiet time for a planned split, and draw a **pasture** circle that buzzes this phone if you leave it. The pasture is private to your phone.
 - A "pretend I wandered off" test button, so you can see the buzz and arrow with one phone
 
 ## Known limits
@@ -67,6 +68,7 @@ It leans on Bluetooth Low Energy, with only a little GPS, so it works without in
 | 2 | Background reliability, sheep icon | built (alpha, untested on devices) |
 | 3 | A "Bellwether" who leads the herd, a member list, a straying alert for the Bellwether | built (alpha, untested on devices) |
 | 3.5 | Optional live-location relay, QR joining, adaptive low-power GPS | built (alpha, untested on devices) |
+| 8 | Outing presets (kids / festival / hike / ski), quiet time, a pasture circle that warns you if you leave it | built (alpha, untested on devices) |
 | 7 | Safety calls: SOS, Baa! ping, roll call (relay + Bluetooth gossip) | built (alpha, untested on devices) |
 | 6 | End-to-end encrypted live locations, strong-code generator | built (alpha, untested on devices) |
 | 5 | Gossip between phones (multi-hop mesh) | built (alpha, untested on devices) |

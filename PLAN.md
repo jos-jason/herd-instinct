@@ -59,3 +59,10 @@ to 30 s with vibration; members can opt out. SOS also forces precise GPS while o
 Limits: Bluetooth delivery is hop-by-hop at 15-45 s per hop and needs phones in range of each other; a call can be
 forged by anyone who knows the herd code (same trust as joining); Baa plays at media volume; the bleat sound has
 not been listened to on a phone. SOS tells the herd only. It does not contact emergency services.
+
+Step 8 (built, untested on devices): outing tuning. Presets (Everyday 25 s, Kids 15 s, Festival 45 s, Hike 60 s,
+Ski 90 s) set `strayAfter`, used for straying, missing members and the member list. Quiet time (15/30/60 min) mutes
+stray and missing-member buzzing but never SOS or calls. Pasture: a circle around where you stand (50 m to 1 km),
+stored on this phone only; one buzz when you leave, again only after you come back and leave. Limits: the preset is
+per phone (not shared), the pasture is not shared, and the pasture is checked on the evaluation tick, so in sleepy
+mode (GPS every 30 s) a short exit may be noticed late.

@@ -2,8 +2,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:herd_instinct/gossip.dart';
 import 'package:herd_instinct/member.dart';
 
-Sighting sg(String id, int age, {int hops = 0}) =>
-    Sighting(id: id, name: 'N$id', ageSeconds: age, lat: 51.50071, lon: -0.12462, hops: hops);
+Sighting sg(String id, int age, {int hops = 0}) => Sighting(
+  id: id,
+  name: 'N$id',
+  ageSeconds: age,
+  lat: 51.50071,
+  lon: -0.12462,
+  hops: hops,
+);
 
 void main() {
   test('round trip keeps ids, ages, positions and hops', () {
@@ -24,13 +30,24 @@ void main() {
   });
 
   test('old and over-travelled news is not sent', () {
-    final back = Gossip.decode(Gossip.encode([sg('old', 400), sg('far', 5, hops: 3), sg('ok', 5, hops: 2)]));
+    final back = Gossip.decode(
+      Gossip.encode([
+        sg('old', 400),
+        sg('far', 5, hops: 3),
+        sg('ok', 5, hops: 2),
+      ]),
+    );
     expect(back.map((s) => s.id), ['ok']);
   });
 
   test('garbage and out-of-range values are dropped', () {
     expect(Gossip.decode([1, 2, 3]), isEmpty);
-    expect(Gossip.decode('{"v":1,"s":[["a","x",5,999,0,0],["b","y",5,10,10,0]]}'.codeUnits).map((s) => s.id), ['b']);
+    expect(
+      Gossip.decode(
+        '{"v":1,"s":[["a","x",5,999,0,0],["b","y",5,10,10,0]]}'.codeUnits,
+      ).map((s) => s.id),
+      ['b'],
+    );
   });
 
   test('newer second-hand news replaces older; stale news is ignored', () {

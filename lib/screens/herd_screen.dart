@@ -7,6 +7,7 @@ import '../member.dart';
 import '../theme.dart';
 import 'navigate.dart';
 import 'qr_screens.dart';
+import 'outing_sheet.dart';
 import 'settings_sheet.dart';
 
 class HerdScreen extends StatelessWidget {
@@ -54,6 +55,10 @@ class HerdScreen extends StatelessWidget {
                     children: [
                       const SizedBox(height: 14),
                       _LiveChip(service: s, fg: fg),
+                      if (s.snoozed || s.outsidePasture) ...[
+                        const SizedBox(height: 8),
+                        _OutingNote(service: s, fg: fg),
+                      ],
                       const SizedBox(height: 10),
                       Text(
                         straying
@@ -195,9 +200,15 @@ class _Header extends StatelessWidget {
         ),
       ),
     );
-    final actions = Row(
-      mainAxisSize: MainAxisSize.min,
+    final actions = Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        IconButton(
+          tooltip: 'Outing: presets, quiet time, pasture',
+          onPressed: () => showOutingSheet(context, s),
+          icon: Icon(Icons.tune, color: fg),
+        ),
         IconButton(
           tooltip: 'Live locations',
           onPressed: () => showLiveSettings(context, s),
@@ -218,7 +229,7 @@ class _Header extends StatelessWidget {
       builder: (context, box) {
         // Room for the pill beside the actions? Otherwise put the actions underneath.
         final wide =
-            box.maxWidth - 190 * MediaQuery.textScalerOf(context).scale(1) >=
+            box.maxWidth - 240 * MediaQuery.textScalerOf(context).scale(1) >=
             150;
         if (wide) {
           return Row(
@@ -237,6 +248,38 @@ class _Header extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Quiet time and "outside the pasture" reminders.
+class _OutingNote extends StatelessWidget {
+  const _OutingNote({required this.service, required this.fg});
+  final HerdService service;
+  final Color fg;
+  @override
+  Widget build(BuildContext context) {
+    final s = service;
+    final lines = <String>[
+      if (s.snoozed) 'Quiet time on: no stray buzzing. Open Outing to end it.',
+      if (s.outsidePasture)
+        'Outside the pasture: ${s.metresFromPastureCentre!.round()} m from its centre.',
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final l in lines)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              l,
+              style: TextStyle(
+                color: fg.withValues(alpha: 0.75),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -421,8 +464,7 @@ class _MemberTile extends StatelessWidget {
     final here =
         m.bleSeen && m.secondsSinceHeard <= HerdService.memberFreshSeconds;
     final seenByOthers = !here && m.hasGossip(60);
-    final gone =
-        m.everSeen && m.secondsSinceSeen >= HerdService.strayAfterSeconds;
+    final gone = m.everSeen && m.secondsSinceSeen >= service.strayAfter;
     final known = !here && (gone || m.hasLive() || seenByOthers);
     final angle = known ? service.arrowAngleFor(m) : null;
     return Container(
@@ -669,7 +711,7 @@ class _SafetyBar extends StatelessWidget {
                       vertical: 6,
                     ),
                     child: Text(
-                      on ? 'SOS on \u00b7 hold to cancel' : 'Hold for SOS',
+                      on ? 'SOS on \u00b7 hold' : 'Hold for SOS',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
@@ -724,7 +766,7 @@ class _OwnSosNote extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
       ),
       child: Text(
-        'SOS is on. Your herd is being told where you are $how, refreshed every 30 seconds. '
+        'SOS is on. Your herd is being told where you are $how, refreshed every 30 seconds. Hold the SOS button again to cancel. '
         'This does not call emergency services. If it is an emergency, call them.',
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
