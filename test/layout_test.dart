@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:herd_instinct/herd_service.dart';
+import 'package:herd_instinct/outing.dart';
 import 'package:herd_instinct/member.dart';
 import 'package:herd_instinct/screens/herd_screen.dart';
 import 'package:herd_instinct/screens/join_screen.dart';
@@ -135,7 +136,15 @@ void main() {
       }
 
       testWidgets('quiet time + outing sheet $tag', (t) async {
-        final s = herd(bell: true)..snooze(30);
+        final s = herd(bell: true)
+          ..snooze(30)
+          ..outingShared = true
+          ..pasture = const Pasture(51.5, -0.1, 100);
+        for (final m in s.members.values) {
+          m.gossipLat = 52.0;
+          m.gossipLon = -0.1;
+          m.gossipTime = DateTime.now();
+        }
         await show(t, HerdScreen(service: s), size, scale);
         noOverflow(t);
         await t.tap(find.byTooltip('Outing: presets, quiet time, pasture'));

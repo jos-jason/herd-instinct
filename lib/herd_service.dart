@@ -84,7 +84,9 @@ class HerdService extends ChangeNotifier {
 
   Future<void> setPreset(OutingPreset p) async {
     preset = p;
+    outingFrom = null;
     (await SharedPreferences.getInstance()).setString('preset', p.id);
+    _resendOutingIfShared();
     notifyListeners();
   }
 
@@ -108,6 +110,8 @@ class HerdService extends ChangeNotifier {
     await prefs.setDouble('pastureLat', m.latitude);
     await prefs.setDouble('pastureLon', m.longitude);
     await prefs.setDouble('pastureR', radius);
+    outingFrom = null;
+    _resendOutingIfShared();
     notifyListeners();
     return true;
   }
@@ -119,6 +123,8 @@ class HerdService extends ChangeNotifier {
     await prefs.remove('pastureLat');
     await prefs.remove('pastureLon');
     await prefs.remove('pastureR');
+    outingFrom = null;
+    _resendOutingIfShared();
     notifyListeners();
   }
 
@@ -133,6 +139,107 @@ class HerdService extends ChangeNotifier {
 
   @visibleForTesting
   void debugCheckPasture() => _checkPasture();
+
+  // ---- Sharing the outing with the herd (Bellwether) ------------------------------
+
+  /// Bellwether: the herd follows my preset and pasture, re-sent every 5 minutes for late joiners.
+  bool outingShared = false;
+  Timer? _outingTimer;
+
+  /// Member: who set my preset and pasture (null when I set them myself).
+  String? outingFrom;
+
+  void shareOuting() {
+    if (!isBellwether) return;
+    outingShared = true;
+    _sendCall(_make(CallKind.outing, data: encodeOuting(preset, pasture)));
+    _outingTimer?.cancel();
+    _outingTimer = Timer.periodic(
+      const Duration(minutes: 5),
+      (_) => _sendCall(
+        _make(CallKind.outing, data: encodeOuting(preset, pasture)),
+      ),
+    );
+    notifyListeners();
+  }
+
+  void stopSharingOuting() {
+    outingShared = false;
+    _outingTimer?.cancel();
+    notifyListeners();
+  }
+
+  void _resendOutingIfShared() {
+    if (outingShared && isBellwether) shareOuting();
+  }
+
+  /// Only the Bellwether (a member I know to be one) can change my preset and pasture.
+  Future<void> _adoptOuting(Call c) async {
+    final known = members[c.from];
+    if (known == null || !known.isBellwether) return;
+    final o = decodeOuting(c.data);
+    if (o == null) return;
+    final changed =
+        o.preset.id != preset.id ||
+        (o.pasture?.lat != pasture?.lat) ||
+        (o.pasture?.lon != pasture?.lon) ||
+        (o.pasture?.radius != pasture?.radius);
+    outingFrom = c.fromName;
+    if (!changed) {
+      notifyListeners();
+      return;
+    }
+    preset = o.preset;
+    pasture = o.pasture;
+    _wasOutside = outsidePasture;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('preset', preset.id);
+    if (pasture == null) {
+      await prefs.remove('pastureLat');
+      await prefs.remove('pastureLon');
+      await prefs.remove('pastureR');
+    } else {
+      await prefs.setDouble('pastureLat', pasture!.lat);
+      await prefs.setDouble('pastureLon', pasture!.lon);
+      await prefs.setDouble('pastureR', pasture!.radius);
+    }
+    _buzz([0, 200, 100, 200]);
+    notifyListeners();
+  }
+
+  /// Where I believe a member is, if I have reasonably fresh knowledge.
+  ({double lat, double lon})? _freshPosition(Member m) {
+    if (m.hasLive()) return (lat: m.liveLat!, lon: m.liveLon!);
+    if (m.hasGossip(120)) return (lat: m.gossipLat!, lon: m.gossipLon!);
+    if (m.bleSeen && m.secondsSinceHeard <= memberFreshSeconds && me != null) {
+      return (
+        lat: me!.latitude,
+        lon: me!.longitude,
+      ); // in Bluetooth range of me
+    }
+    return null;
+  }
+
+  /// Bellwether: members whose latest known position is outside the pasture.
+  List<Member> get membersOutsidePasture {
+    final p = pasture;
+    if (!isBellwether || p == null) return const [];
+    return members.values.where((m) {
+      final pos = _freshPosition(m);
+      return pos != null && !p.contains(pos.lat, pos.lon);
+    }).toList();
+  }
+
+  final Set<String> _outsideBefore = {};
+  void _checkMembersOutside() {
+    final out = membersOutsidePasture.map((m) => m.id).toSet();
+    final fresh = out.difference(_outsideBefore);
+    _outsideBefore
+      ..clear()
+      ..addAll(out);
+    if (fresh.isNotEmpty && !snoozed) _buzz([0, 250, 120, 250]);
+  }
+
   static const int memberFreshSeconds = 12;
   static const int rebuzzSeconds = 10;
   static const int bellwetherRebuzzSeconds = 30;
@@ -745,7 +852,7 @@ class HerdService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Call _make(String kind, {String? to}) => Call(
+  Call _make(String kind, {String? to, String? data}) => Call(
     kind: kind,
     from: myId,
     fromName: myName.isEmpty ? 'Someone' : myName,
@@ -754,6 +861,7 @@ class HerdService extends ChangeNotifier {
     to: to,
     lat: me?.latitude,
     lon: me?.longitude,
+    data: data,
   );
 
   /// Send a call over the internet relay (if on) and queue it for Bluetooth gossip.
@@ -846,6 +954,8 @@ class HerdService extends ChangeNotifier {
         rollReceivedAt = now;
         _buzz([0, 200, 100, 200]);
         _sendCall(_make(CallKind.here, to: c.from)); // checking in
+      case CallKind.outing:
+        _adoptOuting(c);
       case CallKind.here:
         if (c.to == myId) {
           if (rollStartedAt != null) rollReplies[c.from] = now;
@@ -1134,6 +1244,7 @@ class HerdService extends ChangeNotifier {
   void _evaluate() {
     _checkMissingMembers();
     _checkPasture();
+    _checkMembersOutside();
     _updateGpsMode();
     final near = membersNearby > 0;
     final before = status;
@@ -1204,6 +1315,8 @@ class HerdService extends ChangeNotifier {
     _scanRestart?.cancel();
     _gossipTimer?.cancel();
     _sosTimer?.cancel();
+    _outingTimer?.cancel();
+    outingShared = false;
     sosActive = false;
     await _stopBaaSound();
     await _readReqSub?.cancel();

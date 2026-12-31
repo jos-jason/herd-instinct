@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:herd_instinct/calls.dart';
 import 'package:herd_instinct/herd_service.dart';
 import 'package:herd_instinct/member.dart';
 import 'package:herd_instinct/outing.dart';
@@ -61,5 +62,78 @@ void main() {
     expect(await s.setPastureHere(100), isFalse);
     expect(s.pasture, isNull);
     expect(s.outsidePasture, isFalse);
+  });
+
+  test('outing codec round trips and rejects junk', () {
+    final p = decodeOuting(
+      encodeOuting(presetById('hike'), const Pasture(51.5, -0.1, 250)),
+    )!;
+    expect(p.preset.id, 'hike');
+    expect(p.pasture!.radius, 250);
+    expect(
+      decodeOuting(encodeOuting(presetById('kids'), null))!.pasture,
+      isNull,
+    );
+    for (final bad in [
+      null,
+      '',
+      'x;;;',
+      'kids;1;2',
+      'kids;99;0;100',
+      'kids;0;0;5',
+      'kids;0;0;99999',
+      'kids;a;b;c',
+    ]) {
+      expect(decodeOuting(bad), isNull, reason: '$bad');
+    }
+  });
+
+  Call outingCall(String from, String data, {String nonce = 'n1'}) => Call(
+    kind: CallKind.outing,
+    from: from,
+    fromName: 'Maya',
+    nonce: nonce,
+    at: DateTime.now(),
+    data: data,
+  );
+
+  test('members follow a known Bellwether, and ignore everyone else', () async {
+    final s = HerdService()..myId = 'me';
+    s.members['bell'] = Member(id: 'bell', name: 'Maya', isBellwether: true);
+    s.members['sheep'] = Member(id: 'sheep', name: 'Sam', isBellwether: false);
+    s.debugReceiveCall(outingCall('sheep', 'kids;51.5;-0.1;250'));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(s.preset.id, 'default');
+    s.debugReceiveCall(
+      outingCall('stranger', 'kids;51.5;-0.1;250', nonce: 'n2'),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(s.preset.id, 'default');
+    s.debugReceiveCall(outingCall('bell', 'kids;51.5;-0.1;250', nonce: 'n3'));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(s.preset.id, 'kids');
+    expect(s.pasture!.radius, 250);
+    expect(s.outingFrom, 'Maya');
+    s.debugReceiveCall(outingCall('bell', 'default;;;', nonce: 'n4'));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(s.pasture, isNull);
+  });
+
+  test('the Bellwether sees which members are outside the pasture', () {
+    final s = HerdService()
+      ..myId = 'me'
+      ..isBellwether = true
+      ..pasture = const Pasture(51.5, -0.1, 100);
+    final inside = Member(id: 'a', name: 'In', isBellwether: false)
+      ..gossipLat = 51.5
+      ..gossipLon = -0.1
+      ..gossipTime = DateTime.now();
+    final outside = Member(id: 'b', name: 'Out', isBellwether: false)
+      ..gossipLat = 51.51
+      ..gossipLon = -0.1
+      ..gossipTime = DateTime.now();
+    final unknown = Member(id: 'c', name: 'Unknown', isBellwether: false);
+    s.members.addAll({'a': inside, 'b': outside, 'c': unknown});
+    expect(s.membersOutsidePasture.map((m) => m.id), ['b']);
   });
 }

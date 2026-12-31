@@ -7,13 +7,15 @@ import 'dart:math';
 /// * `baa`     the Bellwether asks one phone to play a loud sound
 /// * `roll`    the Bellwether asks everyone to check in
 /// * `here`    a reply to a roll call, carrying the replier's position
+/// * `outing`  the Bellwether shares the preset and pasture (see [encodeOuting])
 class CallKind {
   static const sos = 'sos';
   static const sosOff = 'sos_off';
   static const baa = 'baa';
   static const roll = 'roll';
   static const here = 'here';
-  static const all = {sos, sosOff, baa, roll, here};
+  static const outing = 'outing';
+  static const all = {sos, sosOff, baa, roll, here, outing};
 }
 
 class Call {
@@ -26,6 +28,7 @@ class Call {
     this.to,
     this.lat,
     this.lon,
+    this.data,
     this.hops = 0,
   });
 
@@ -37,6 +40,9 @@ class Call {
   /// When it was sent, on *this* phone's clock (computed from age or arrival time).
   final DateTime at;
   final double? lat, lon;
+
+  /// Small free-form payload (only `outing` uses it). At most 80 characters.
+  final String? data;
 
   /// How many phones it has passed through already.
   final int hops;
@@ -52,6 +58,7 @@ class Call {
     to: to,
     lat: lat,
     lon: lon,
+    data: data,
     hops: h,
   );
 
@@ -72,6 +79,7 @@ class Call {
     'n': nonce,
     'lat': lat,
     'lon': lon,
+    'd': data,
     'ts': now.millisecondsSinceEpoch,
   };
 
@@ -103,6 +111,7 @@ class Call {
         to: m['to'] as String?,
         lat: _coord(m['lat'], 90),
         lon: _coord(m['lon'], 180),
+        data: _data(m['d']),
       );
     } catch (_) {
       return null;
@@ -120,6 +129,7 @@ class Call {
     lat == null ? null : double.parse(lat!.toStringAsFixed(5)),
     lon == null ? null : double.parse(lon!.toStringAsFixed(5)),
     hops,
+    data ?? '',
   ];
 
   static Call? fromGossip(List e, {required DateTime now}) {
@@ -151,6 +161,7 @@ class Call {
         to: to.isEmpty ? null : to,
         lat: _coord(e[6], 90),
         lon: _coord(e[7], 180),
+        data: e.length > 9 ? _data(e[9]) : null,
         hops: hops + 1,
       );
     } catch (_) {
@@ -162,6 +173,9 @@ class Call {
     final s = (v as String?)?.trim() ?? '';
     return s.isEmpty ? 'Someone' : (s.length > 40 ? s.substring(0, 40) : s);
   }
+
+  static String? _data(dynamic v) =>
+      v is String && v.isNotEmpty && v.length <= 80 ? v : null;
 
   static double? _coord(dynamic v, double limit) =>
       v is num && v.abs() <= limit ? v.toDouble() : null;

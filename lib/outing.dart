@@ -54,3 +54,33 @@ class Pasture {
 
 const pastureRadii = <int>[50, 100, 250, 500, 1000];
 const snoozeMinutes = <int>[15, 30, 60];
+
+/// What the Bellwether shares: a preset and optionally a pasture.
+class SharedOuting {
+  const SharedOuting(this.preset, this.pasture);
+  final OutingPreset preset;
+  final Pasture? pasture;
+}
+
+/// "kids;51.50000;-0.10000;250", or "kids;;;" when there is no pasture.
+String encodeOuting(OutingPreset preset, Pasture? p) => p == null
+    ? '${preset.id};;;'
+    : '${preset.id};${p.lat.toStringAsFixed(5)};${p.lon.toStringAsFixed(5)};${p.radius.round()}';
+
+/// Returns null for anything that does not look right.
+SharedOuting? decodeOuting(String? data) {
+  if (data == null) return null;
+  final parts = data.split(';');
+  if (parts.length != 4) return null;
+  final matches = outingPresets.where((p) => p.id == parts[0]);
+  if (matches.isEmpty) return null;
+  if (parts[1].isEmpty && parts[2].isEmpty && parts[3].isEmpty) {
+    return SharedOuting(matches.first, null);
+  }
+  final la = double.tryParse(parts[1]);
+  final lo = double.tryParse(parts[2]);
+  final r = double.tryParse(parts[3]);
+  if (la == null || lo == null || r == null) return null;
+  if (la.abs() > 90 || lo.abs() > 180 || r < 10 || r > 5000) return null;
+  return SharedOuting(matches.first, Pasture(la, lo, r));
+}

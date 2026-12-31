@@ -148,4 +148,21 @@ void main() {
       expect(Gossip.decodeCalls(bytes), isEmpty);
     });
   });
+
+  test('an outing call carries its data through relay and gossip', () {
+    final now = DateTime.now();
+    final c = Call(
+      kind: CallKind.outing,
+      from: 'bell',
+      fromName: 'Maya',
+      nonce: 'abcd1234',
+      at: now,
+      data: 'kids;51.50000;-0.10000;250',
+    );
+    final r = Call.fromRelayJson(c.toRelayJson(now), now: now)!;
+    expect(r.data, 'kids;51.50000;-0.10000;250');
+    final g = Call.fromGossip(c.toGossip(now), now: now)!;
+    expect(g.data, 'kids;51.50000;-0.10000;250');
+    expect(g.kind, CallKind.outing);
+  });
 }

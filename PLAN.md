@@ -66,3 +66,12 @@ stray and missing-member buzzing but never SOS or calls. Pasture: a circle aroun
 stored on this phone only; one buzz when you leave, again only after you come back and leave. Limits: the preset is
 per phone (not shared), the pasture is not shared, and the pasture is checked on the evaluation tick, so in sleepy
 mode (GPS every 30 s) a short exit may be noticed late.
+
+Step 9 (built, untested on devices): shared outing. New call kind `outing` with a small data string
+("preset;lat;lon;radius", or "preset;;;" for no pasture). The Bellwether taps Share in the Outing sheet; it is
+re-sent every 5 minutes (so late joiners catch up) and immediately whenever the Bellwether changes the preset or
+pasture. A phone adopts it only if the sender is a member it already knows to be a Bellwether; malformed data is
+ignored. The Bellwether also gets one buzz and a banner when a member's freshest known position (live relay, then
+gossip, then "heard nearby = near me") is outside the pasture. Limits: if a member's identity has not been read yet
+the first share is ignored until the next re-send; anyone who can pose as a Bellwether in the relay hello can set it
+(same trust as joining); quiet time stays personal and is not shared.

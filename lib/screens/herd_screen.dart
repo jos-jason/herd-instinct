@@ -55,7 +55,9 @@ class HerdScreen extends StatelessWidget {
                     children: [
                       const SizedBox(height: 14),
                       _LiveChip(service: s, fg: fg),
-                      if (s.snoozed || s.outsidePasture) ...[
+                      if (s.snoozed ||
+                          s.outsidePasture ||
+                          s.membersOutsidePasture.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         _OutingNote(service: s, fg: fg),
                       ],
@@ -264,6 +266,8 @@ class _OutingNote extends StatelessWidget {
       if (s.snoozed) 'Quiet time on: no stray buzzing. Open Outing to end it.',
       if (s.outsidePasture)
         'Outside the pasture: ${s.metresFromPastureCentre!.round()} m from its centre.',
+      if (s.membersOutsidePasture.isNotEmpty)
+        'Outside the pasture: ${s.membersOutsidePasture.map((m) => m.name).join(', ')}',
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
