@@ -75,3 +75,11 @@ ignored. The Bellwether also gets one buzz and a banner when a member's freshest
 gossip, then "heard nearby = near me") is outside the pasture. Limits: if a member's identity has not been read yet
 the first share is ignored until the next re-send; anyone who can pose as a Bellwether in the relay hello can set it
 (same trust as joining); quiet time stays personal and is not shared.
+
+Step 10 (built, untested on devices): battery sharing. New call kind `batt` with data "level;charging". Each
+phone reads its battery every 2 minutes and sends it every 5 minutes, or at once when it crosses 20, 10 or 5 percent
+or starts or stops charging. Members at 20 percent or lower and not charging (report under 20 minutes old) show a red
+line; the Bellwether sees every member's level and gets one buzz per member who runs low. Limits: reports ride the
+same call channel as SOS (relay, or Bluetooth gossip with up to 3 hops and a 2-minute life), so a phone out of reach
+shows its last report until it goes stale after 20 minutes; the Bellwether handoff idea was left out because the
+Bellwether role is advertised in the immutable member-info characteristic and the relay hello.

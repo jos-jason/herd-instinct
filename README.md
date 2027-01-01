@@ -48,6 +48,7 @@ It leans on Bluetooth Low Energy, with only a little GPS, so it works without in
 - **Gossip between phones:** phones quietly tell each other "I saw Sam 12 s ago, about here", up to 3 hops. A herd can be longer than one phone's Bluetooth range, a member someone else can still see doesn't trigger a false "wandered off", and arrows can point to where a neighbour last saw them, with no internet
 - **Safety calls:** hold **SOS** to tell the whole herd where you are (refreshed every 30 s, with Navigate for everyone else); the Bellwether can ring a member's phone with a loud **Baa!** (members can opt out on the join screen) and run a **roll call** that shows who has checked in. Calls travel over the internet relay when it is on and hop phone to phone over Bluetooth when it isn't. **SOS does not call emergency services.**
 - **Outing:** pick a preset that sets how long a missing signal is believed (15 s for kids at the park up to 90 s for a ski day), switch on quiet time for a planned split, and draw a **pasture** circle that buzzes this phone if you leave it. The Bellwether can **share** the preset and pasture with the whole herd (members follow it and see who set it), and gets an alert when a member's last known position is outside the pasture.
+- **Battery sharing:** each phone tells the herd its battery level (every 5 minutes, or at once when it drops to 20, 10 and 5 percent or starts charging). Members at or under 20 percent show a red "Battery low" line; the Bellwether sees everyone's level and is buzzed once when someone runs low.
 - A "pretend I wandered off" test button, so you can see the buzz and arrow with one phone
 
 ## Known limits
@@ -68,6 +69,7 @@ It leans on Bluetooth Low Energy, with only a little GPS, so it works without in
 | 2 | Background reliability, sheep icon | built (alpha, untested on devices) |
 | 3 | A "Bellwether" who leads the herd, a member list, a straying alert for the Bellwether | built (alpha, untested on devices) |
 | 3.5 | Optional live-location relay, QR joining, adaptive low-power GPS | built (alpha, untested on devices) |
+| 10 | Battery sharing: the herd sees whose phone is about to die | built (alpha, untested on devices) |
 | 9 | The Bellwether shares the preset and pasture with the whole herd, and is told when a member leaves the pasture | built (alpha, untested on devices) |
 | 8 | Outing presets (kids / festival / hike / ski), quiet time, a pasture circle that warns you if you leave it | built (alpha, untested on devices) |
 | 7 | Safety calls: SOS, Baa! ping, roll call (relay + Bluetooth gossip) | built (alpha, untested on devices) |

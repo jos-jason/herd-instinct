@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:math' as math;
 
 import 'package:bluetooth_low_energy/bluetooth_low_energy.dart';
+import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Color;
 import 'package:flutter_compass/flutter_compass.dart';
@@ -139,6 +140,84 @@ class HerdService extends ChangeNotifier {
 
   @visibleForTesting
   void debugCheckPasture() => _checkPasture();
+
+  // ---- Battery sharing -------------------------------------------------------------
+
+  /// My own battery, as last read.
+  int? myBattery;
+  bool myCharging = false;
+  Timer? _batteryTimer;
+  DateTime? _lastBatterySent;
+  int? _lastBatteryLevelSent;
+
+  /// Tests replace this so no plugin is needed.
+  @visibleForTesting
+  Future<({int level, bool charging})?> Function() batteryReader = () async {
+    try {
+      final b = Battery();
+      final level = await b.batteryLevel;
+      final st = await b.batteryState;
+      return (
+        level: level,
+        charging: st == BatteryState.charging || st == BatteryState.full,
+      );
+    } catch (_) {
+      return null;
+    }
+  };
+
+  /// Read my battery every 2 minutes and tell the herd every 5 minutes, or at once
+  /// when it drops to 20, 10 or 5 percent or starts charging.
+  Future<void> shareBatteryIfDue() async {
+    final r = await batteryReader();
+    if (r == null) return;
+    myBattery = r.level;
+    final wasCharging = myCharging;
+    myCharging = r.charging;
+    final now = DateTime.now();
+    final last = _lastBatteryLevelSent;
+    bool crossed(int t) => last != null && last > t && r.level <= t;
+    final due =
+        _lastBatterySent == null ||
+        now.difference(_lastBatterySent!).inMinutes >= 5 ||
+        crossed(20) ||
+        crossed(10) ||
+        crossed(5) ||
+        wasCharging != r.charging;
+    if (due && myId.isNotEmpty) {
+      _lastBatterySent = now;
+      _lastBatteryLevelSent = r.level;
+      _sendCall(
+        _make(CallKind.battery, data: encodeBattery(r.level, r.charging)),
+      );
+    }
+    notifyListeners();
+  }
+
+  List<Member> get membersLowBattery =>
+      members.values.where((m) => m.batteryLow).toList();
+
+  final Set<String> _lowNotified = {};
+  void _onBattery(Call c) {
+    final b = decodeBattery(c.data);
+    if (b == null) return;
+    final m = _memberFor(c.from, c.fromName);
+    if (m.batteryAt != null && !c.at.isAfter(m.batteryAt!)) return;
+    m
+      ..battery = b.level
+      ..charging = b.charging
+      ..batteryAt = c.at;
+    if (m.batteryLow) {
+      if (_lowNotified.add(m.id) && isBellwether && !snoozed) {
+        _buzz([0, 250, 120, 250]);
+      }
+    } else {
+      _lowNotified.remove(m.id);
+    }
+  }
+
+  @visibleForTesting
+  List<Call> debugOutgoingCalls() => _calls.outgoing(DateTime.now());
 
   // ---- Sharing the outing with the herd (Bellwether) ------------------------------
 
@@ -449,6 +528,11 @@ class HerdService extends ChangeNotifier {
 
       _startPosition();
       _restartTick();
+      shareBatteryIfDue();
+      _batteryTimer = Timer.periodic(
+        const Duration(minutes: 2),
+        (_) => shareBatteryIfDue(),
+      );
       _gossipTimer = Timer.periodic(
         const Duration(seconds: 5),
         (_) => _gossipRound(),
@@ -956,6 +1040,8 @@ class HerdService extends ChangeNotifier {
         _sendCall(_make(CallKind.here, to: c.from)); // checking in
       case CallKind.outing:
         _adoptOuting(c);
+      case CallKind.battery:
+        _onBattery(c);
       case CallKind.here:
         if (c.to == myId) {
           if (rollStartedAt != null) rollReplies[c.from] = now;
@@ -1314,6 +1400,7 @@ class HerdService extends ChangeNotifier {
     _tick?.cancel();
     _scanRestart?.cancel();
     _gossipTimer?.cancel();
+    _batteryTimer?.cancel();
     _sosTimer?.cancel();
     _outingTimer?.cancel();
     outingShared = false;

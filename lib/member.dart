@@ -55,6 +55,19 @@ class Member {
       gossipTime != null &&
       DateTime.now().difference(gossipTime!).inSeconds <= maxAgeSeconds;
 
+  /// Battery level they shared (0-100), when, and whether it was charging.
+  int? battery;
+  bool charging = false;
+  DateTime? batteryAt;
+
+  /// Low and not charging, from a report in the last 20 minutes.
+  bool get batteryLow =>
+      battery != null &&
+      battery! <= 20 &&
+      !charging &&
+      batteryAt != null &&
+      DateTime.now().difference(batteryAt!).inMinutes < 20;
+
   bool get everSeen => bleSeen || gossipTime != null;
 
   /// Freshest of: heard directly, or reported by someone else.

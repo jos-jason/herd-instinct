@@ -165,4 +165,13 @@ void main() {
     expect(g.data, 'kids;51.50000;-0.10000;250');
     expect(g.kind, CallKind.outing);
   });
+
+  test('battery codec', () {
+    expect(decodeBattery(encodeBattery(87, false))!.level, 87);
+    expect(decodeBattery(encodeBattery(5, true))!.charging, isTrue);
+    expect(decodeBattery(encodeBattery(250, false))!.level, 100);
+    for (final bad in [null, '', '50', '101;0', '-1;0', 'x;0', '50;2']) {
+      expect(decodeBattery(bad), isNull, reason: '$bad');
+    }
+  });
 }

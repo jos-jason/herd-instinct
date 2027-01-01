@@ -122,6 +122,10 @@ void main() {
             ..rollStartedAt = DateTime.now()
             ..rollReceivedAt = DateTime.now()
             ..rollFromName = longName;
+          for (final m in s.members.values) {
+            m.battery = 9;
+            m.batteryAt = DateTime.now();
+          }
           s.members['a']!
             ..sosAt = DateTime.now()
             ..sosLat = 51.0
@@ -144,6 +148,8 @@ void main() {
           m.gossipLat = 52.0;
           m.gossipLon = -0.1;
           m.gossipTime = DateTime.now();
+          m.battery = 7;
+          m.batteryAt = DateTime.now();
         }
         await show(t, HerdScreen(service: s), size, scale);
         noOverflow(t);

@@ -538,6 +538,23 @@ class _MemberTile extends StatelessWidget {
                   ].join(' · '),
                   style: const TextStyle(color: Colors.black54),
                 ),
+                if (m.battery != null && (m.batteryLow || service.isBellwether))
+                  Text(
+                    m.charging
+                        ? 'Battery ${m.battery}% · charging'
+                        : m.batteryLow
+                        ? 'Battery low: ${m.battery}%'
+                        : 'Battery ${m.battery}%',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: m.batteryLow
+                          ? FontWeight.w700
+                          : FontWeight.w400,
+                      color: m.batteryLow
+                          ? const Color(0xFFB3261E)
+                          : Colors.black45,
+                    ),
+                  ),
               ],
             ),
           ),

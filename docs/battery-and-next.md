@@ -31,7 +31,7 @@ Precision wakes up only when it is needed, and goes back to sleep afterwards.
 3. Try dropping the wake lock; Bluetooth callbacks and the foreground service may be enough.
 4. Use the motion sensor to sleep GPS completely when the phone has been still for a minute (sitting at a picnic).
 5. Adaptive stray threshold: stretch the 25 s check when everyone is stationary.
-6. Share battery level with the herd, so the Bellwether knows whose phone is about to die.
+6. (Built, phase 10) Battery level is shared with the herd. Next: warn the owner themselves at 15 percent and offer a low-power mode that relaxes GPS further.
 
 ## Cool things to build next
 

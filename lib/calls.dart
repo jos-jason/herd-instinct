@@ -7,6 +7,7 @@ import 'dart:math';
 /// * `baa`     the Bellwether asks one phone to play a loud sound
 /// * `roll`    the Bellwether asks everyone to check in
 /// * `here`    a reply to a roll call, carrying the replier's position
+/// * `batt`    my battery level, shared so the Bellwether knows whose phone is about to die
 /// * `outing`  the Bellwether shares the preset and pasture (see [encodeOuting])
 class CallKind {
   static const sos = 'sos';
@@ -15,7 +16,8 @@ class CallKind {
   static const roll = 'roll';
   static const here = 'here';
   static const outing = 'outing';
-  static const all = {sos, sosOff, baa, roll, here, outing};
+  static const battery = 'batt';
+  static const all = {sos, sosOff, baa, roll, here, outing, battery};
 }
 
 class Call {
@@ -232,3 +234,17 @@ class CallBook {
     _outbox.removeWhere((c) => now.difference(c.at).inSeconds > maxAgeSeconds);
   }
 }
+
+/// "87;0" = 87 %, not charging. Returns null for anything that does not fit.
+({int level, bool charging})? decodeBattery(String? data) {
+  if (data == null) return null;
+  final parts = data.split(';');
+  if (parts.length != 2) return null;
+  final level = int.tryParse(parts[0]);
+  if (level == null || level < 0 || level > 100) return null;
+  if (parts[1] != '0' && parts[1] != '1') return null;
+  return (level: level, charging: parts[1] == '1');
+}
+
+String encodeBattery(int level, bool charging) =>
+    '${level.clamp(0, 100)};${charging ? 1 : 0}';
